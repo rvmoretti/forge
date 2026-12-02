@@ -312,3 +312,20 @@ test('forge env: where each milestone is, from the local repository; refresh is 
   assert.match(html(), /<code class="cmd">forge env \[--json\] \| env refresh<\/code>/);
   assert.match(forge(['help']).out, /env \[--json\] \| env refresh/);
 });
+
+test('a finished gate step shows one check: the icon is drawn and the text check takes no room; no icon can repeat', () => {
+  edit(w => { for (const id of ['A', 'B']) { w.items[id].status = 'DONE'; w.items[id].attempts = [{ outcome: 'started', ts: now() }, { outcome: 'passed', ts: now() }]; } });
+  forge(['dashboard']);
+  assert.match(rail(), /<li class="g-ok"><i>✓<\/i><b>Tasks<\/b><span>2\/2 closed<\/span><\/li>/);
+  const h = html();
+  // the mark is the icon in ::before; the "✓" stays in the markup for a reader but is given no size, so it is not drawn beside it
+  assert.match(h, /\.gsteps \.g-ok i\{border:0;background:var\(--okbg\);color:var\(--ok\);font-size:0\}/);
+  // placed from the holder's own centre, so the text check cannot push it off; an even size in the 26px holder
+  // leaves whole pixels each side (13px landed half a pixel right and down)
+  assert.match(h, /\.gsteps \.g-ok i\{position:relative\}/);
+  assert.match(h, /\.gsteps \.g-ok i::before\{content:"";position:absolute;inset:0;margin:auto;width:14px;height:14px;background:currentColor;[^}]*no-repeat\}/);
+  assert.match(h, /\.t-done \.mk::after,details\.icd\[data-s="DONE"\] \.stripe::after\{width:14px;height:14px;/);
+  const masks = h.match(/mask:var\(--ic-[a-z0-9-]+\)[^;}]*/g) || [];
+  assert.ok(masks.length > 10, 'the icons are drawn from masks');
+  for (const m of masks) assert.match(m, /no-repeat/, `${m} would tile in a box larger than the icon`);
+});

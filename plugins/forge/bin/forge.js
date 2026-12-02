@@ -2528,7 +2528,7 @@ code.copyable.cmd{white-space:pre-wrap;word-break:break-word;overflow:visible;pa
 .t-bad .mk::after,details.icd[data-f="1"]:not([data-q="1"]) .stripe::after{content:"!";width:auto;height:auto;border:0;font-size:14px;font-weight:600;line-height:1}
 .t-bad .ts{color:var(--bad)}
 .tile>a{position:relative}.tp{position:absolute;top:17px;right:14px}
-.t-done .mk::after,details.icd[data-s="DONE"] .stripe::after{width:13px;height:13px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+.t-done .mk::after,details.icd[data-s="DONE"] .stripe::after{width:14px;height:14px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
 .t-wait .mk::after,details.icd[data-s="BLOCKED"]:not([data-q="1"]) .stripe::after{width:6px;height:10px;border-left:2px solid currentColor;border-right:2px solid currentColor}
 details.icd[data-s="CANCELLED"] .stripe::after{width:10px;border-top:2px solid currentColor}
 .t-more>a{background:none;box-shadow:inset 0 0 0 1px var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -2549,14 +2549,15 @@ details.icd[data-s="CANCELLED"] .stripe::after{width:10px;border-top:2px solid c
 .gsteps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 12px;align-items:center;padding:10px 14px;border-radius:var(--r2);background:var(--well)}
 .gsteps i{grid-row:1/3;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;border:1.5px solid var(--ink4);color:transparent}
 .gsteps b{font-weight:500} .gsteps span{color:var(--ink3);font-size:13px;min-width:0}
-.gsteps .g-ok i{border:0;background:var(--okbg);color:var(--ok)}
+.gsteps .g-ok i{border:0;background:var(--okbg);color:var(--ok);font-size:0}
 .gsteps .g-bad i{border:0;background:var(--danger);color:var(--ondanger)} .gsteps .g-bad span{color:var(--danger)}
 .gsteps .g-now i,.gsteps .g-run i{border-color:var(--runs)}
 .gsteps .g-now i::after,.gsteps .g-run i::after,.gsteps .g-you i::after,.gsteps .g-warn i::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--runs)}
 .gsteps .g-you i::after,.gsteps .g-warn i::after{background:var(--yous)}
 .gsteps .g-run i::after{animation:pulse 1.6s ease-in-out infinite}
 .gsteps .g-you i,.gsteps .g-warn i{border:0;background:var(--youbg)} .gsteps .g-you span,.gsteps .g-warn span{color:var(--you)}
-.gsteps .g-ok i::before{content:"";width:13px;height:13px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+.gsteps .g-ok i{position:relative}
+.gsteps .g-ok i::before{content:"";position:absolute;inset:0;margin:auto;width:14px;height:14px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
 /* in the rail the gate is one line per step */
 .side .gsteps{gap:0}.side .gsteps li{grid-template-columns:26px auto minmax(0,1fr);gap:0 10px;padding:4px 0;background:none;border-radius:0}.side .gsteps i{grid-row:auto}.side .gsteps span{text-align:right}
 /* ---- charts ---- */
