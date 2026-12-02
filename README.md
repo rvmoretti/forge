@@ -117,6 +117,15 @@ every state change, zero tokens; open it in a browser and leave it open — it
 follows Forge by itself, without reloading. State
 wins — never edit it, never treat it as the source of truth.
 
+State is said in five colours with the same meaning on every page (green done,
+blue being built, amber waits on you, red failed, grey not started); the `?` in
+the rail opens the key. Name the branches a milestone travels through and each
+milestone shows which it is on, worked out from the local repository only:
+
+    forge config set options.environments "staging=staging, production=main"
+    forge env            # the same picture in a terminal; never fetches
+    forge env refresh    # fetch those branches, then redraw
+
 You get interrupted for exactly three things: a product decision the spec
 doesn't answer, a high-risk approval, and milestone reviews.
 

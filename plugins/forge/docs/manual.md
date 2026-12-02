@@ -414,7 +414,9 @@ Everything a view needs, as data, read-only, with no tokens spent:
   milestones waiting for your review, tasks in progress with their live worker, the verify lock,
   autopilot and why it stopped, open questions, pending notes, which Claude Code sessions wait on
   you, and `needsYou` — the list of what needs you, each with a `kind` (`question`,
-  `milestone-review`, `autopilot`, `claude`). `schema` changes only on a breaking change.
+  `milestone-review`, `autopilot`, `claude`). `schema` changes only on a breaking change. v0.34: when
+  autopilot stops at a finished milestone, that milestone's `milestone-review` entry carries
+  `autopilotStopped: true` and there is no separate `autopilot` entry for the same stop.
 - **Questions with options.** `forge task block <id> --question "…" --option a="…" --option b="…"
   --recommend a` records the choice, not just a sentence. `forge question list [--json]` shows the
   open ones; `forge question answer <id> --choice <key> [--note "…"]` answers (`--note` alone for an
@@ -513,6 +515,52 @@ task, an opened milestone and a typed filter stay where they are. No second file
 `dashboard.html`. If a browser will not let a page opened from disk read its own file again, the switch
 says *Not updating* and a manual reload still shows the current state.
 
+**Plan in columns (v0.34).** A milestone header reads across: its name, a status pill (approved, your review,
+building, not started; an approved milestone with tasks still open says how many), where it is live, tasks
+added after planning, its pull request, its progress. Down the page the columns line up. While something in
+a milestone is running, waiting on you or failed, its bar is cut by state (green closed, blue running, amber
+waiting on you, red failed, grey to do); otherwise it is one bar.
+
+**Where it is live (v0.34).** Name the branches a milestone travels through, in order, as label=branch pairs:
+
+    forge config set options.environments "staging=staging, demo=demo-663d25ba, production=main"
+
+The label is what you call the place, the branch is its real name. Each milestone then shows one circle per
+branch, filled when it is on that branch, and the rail names the latest milestone on each. A milestone is on
+a branch when the commit it shipped at (never shipped: every closed task's last commit) is in the branch's
+history, or when its pull request number or its gate-record commit is named in a commit message there, which
+covers squash and rebase merges. A dashed circle means Forge has nothing recorded to check, or the branch is
+not in your checkout.
+
+It is worked out from the local repository only: no network call, no model call. Merges only add, so Forge
+keeps a ledger in `forge/state/live.json` (generated, local, not tracked): it reads each branch's history
+once, and after that a redraw costs one local lookup of where the branches point; when a branch has moved
+it reads only the commits that arrived. A branch that was rewritten is read again from the start, and
+deleting the file makes Forge look at everything again. What it sees is your local view of each branch, as
+of your last `git fetch`; the rail says how old that is.
+
+With branches named, a *Live on* row under the Plan filter narrows the plan to the milestones on one branch
+(press the same button again to see everything), and a milestone's pull request turns green once the
+milestone is on one of them. That is all the local repository can say: Forge cannot tell an open pull
+request from a closed one. The same picture in a terminal, and the one command that fetches:
+
+    forge env            # which milestones are on each branch (--json for scripts); never fetches
+    forge env refresh    # fetch the named branches, then redraw the dashboard
+
+`forge env refresh` is the only time Forge goes to the network for this, and only when you run it.
+
+**The key.** The `?` beside the version in the rail opens what the five colours mean and, with branches
+named, which branch is behind each letter. Escape or a click elsewhere closes it.
+
+**More state at a glance (v0.34).** *Specs*: each file says *present*, *empty*, or *stale* (not changed
+while three or more milestones were approved; judged by the file's modification time, so a fresh clone shows
+every file as present). Forge keeps no list of the spec files a project should have, so it cannot say one is
+missing. *Journal*: a discovery has an amber mark. *Insights*: rework absorbed takes a colour by failed
+attempts per closed task (up to 0.2 good, up to 0.4 worth a look, above that red), and the closed-per-day
+tile says how the last 7 days compare with the 7 before. *Home*: when autopilot stops at a finished
+milestone, that and the milestone's review are one card, not two. The whole-project bar in the rail and on
+Insights is cut by the same five states.
+
 **Scroll arrows.** Wherever something is cut off — the rail on a short window, the page under the dock, an
 open task or document — a pair of arrows at its bottom edge says so; a click moves it one screen. They show
 only while there is more that way.
@@ -522,7 +570,10 @@ and specs, commands (Enter copies one) and settings.
 
 **One solid surface.** What waits on you, and the button that answers it, is the only solid surface on the
 page (white in the dark theme, near-black in the light one); "selected" and "you are here" are raised glass.
-Amber marks what someone has to look at, coral what failed; the generator writes no colour into the markup.
+State is said in five colours with the same meaning on every page (v0.34): **green** done, passed, approved or
+live; **blue** being built right now; **amber** waits on a person (your answer, your review, a draft to
+confirm) or is worth a look (a rate under its line, a stale spec file); **red** failed; **grey** not started. A colour never stands alone: a word or a mark is beside it.
+The generator writes no colour into the markup.
 Dark is the default; the button in the rail switches to light (Shift-click follows the system). The
 typefaces (Outfit and DM Mono, SIL OFL 1.1, licence in `plugins/forge/fonts/`) are embedded in the file, so
 it stays one self-contained file that opens from disk; without them it falls back to system fonts.
@@ -699,7 +750,7 @@ and `forge trace --refusals` (flight recorder: every CLI call + hook decision, v
 
 ## CLI reference (run as `node <plugin>/bin/forge.js <cmd>` from project root)
 
-`release harden <R> [--tracks a,b] [--force]` (v0.27) · `audit list <R> [--json]|triage <R> --accept <keys>|floor --defer <keys> --dismiss <keys> --reason "…" [--over-cap]` (v0.27) · `release tag <R> [--skip-hardening --reason]` · `ci checks [--json] [--write [--release-branch <b>] [--force]]` (v0.26) · `ci runs [--json]` (v0.30) · `milestone verify <M> --background` (v0.31) · `task verify <id> --fresh` (v0.30) · `status [--json]` (v0.25; the dashboard's Needs you / Loop / Project pages, v0.29) · `question list [--json]|answer <id> --choice <key> [--note]` (v0.25) · `note add "…" [--for <id>|next]|list [--all] [--json]|drop <n>` (v0.25) · `trace [--json] [--since <iso>]` (v0.25) · `init [--profile fast|thorough]` · `config get [--own]|set [--reason]|unset|reset <key>|--all|show|adopt [--dry-run]|profile [fast|thorough|none] [--clear] [--now --reason]` (v0.24) · `defect add|list|report` (v0.24) · `preflight [--full]` ·
+`release harden <R> [--tracks a,b] [--force]` (v0.27) · `audit list <R> [--json]|triage <R> --accept <keys>|floor --defer <keys> --dismiss <keys> --reason "…" [--over-cap]` (v0.27) · `release tag <R> [--skip-hardening --reason]` · `ci checks [--json] [--write [--release-branch <b>] [--force]]` (v0.26) · `ci runs [--json]` (v0.30) · `env [--json]|refresh` (v0.34) · `milestone verify <M> --background` (v0.31) · `task verify <id> --fresh` (v0.30) · `status [--json]` (v0.25; the dashboard's Needs you / Loop / Project pages, v0.29) · `question list [--json]|answer <id> --choice <key> [--note]` (v0.25) · `note add "…" [--for <id>|next]|list [--all] [--json]|drop <n>` (v0.25) · `trace [--json] [--since <iso>]` (v0.25) · `init [--profile fast|thorough]` · `config get [--own]|set [--reason]|unset|reset <key>|--all|show|adopt [--dry-run]|profile [fast|thorough|none] [--clear] [--now --reason]` (v0.24) · `defect add|list|report` (v0.24) · `preflight [--full]` ·
 `task add|list|show|start|dispatch|verify|done|fail|block|cancel|update` (start: `--agent`,
 `--escalate`, `--whole-tree --reason`; dispatch: `--agent` (REQUIRED on a launch; a
 `--kind message` inherits the launch's agent), `--kind launch|message`, `--note`;

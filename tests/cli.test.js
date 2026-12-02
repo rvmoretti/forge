@@ -1823,7 +1823,7 @@ test('dashboard shows release headers, milestone and task version labels', () =>
   forge(['dashboard']);
   const html = fs.readFileSync(path.join(dir, 'forge', 'dashboard.html'), 'utf8');
   assert.match(html, /class="vtag rel">V0<\/span>MVP/);
-  assert.match(html, /class="vtag">V0\.1<\/span>pass/);
+  assert.match(html, /class="vtag">V0\.1<\/span><span class="mname"><code>pass<\/code>/);
   assert.match(html, /class="vlab"[^>]*>V0\.1\.1<\/b>P1/);
   assert.match(html, /class="vtag rel">V1<\/span>Stays/); // v0.33: the release header in the plan; the rail that repeated it is gone
   assert.strictEqual((html.match(/>next up</g) || []).length, 1);

@@ -937,6 +937,7 @@ claude</span>
       <tr><td><code>config show · reset &lt;key&gt; · reset --all · adopt [--dry-run]</code></td><td>v0.24: every option with the layer it comes from; drop your own value(s) and follow the recommendation; move a project created before v0.24 onto the layers (preview first).</td></tr>
       <tr><td><code>config profile [fast|thorough|none] [--clear] [--now --reason]</code></td><td>v0.24: the speed-vs-validation trade-offs in one choice, applied at the next milestone's first task start (<code>--now --reason</code> mid-milestone; <code>--clear</code> needs both). Per milestone, before it starts: <code>milestone update &lt;M&gt; --profile fast|thorough|none|project</code>.</td></tr>
       <tr><td><code>defect add "what" --milestone|--item --found … · list · report</code></td><td>v0.24: record what got past Forge (found at milestone testing, staging or production) and compare milestones and profiles on it.</td></tr>
+      <tr><td><code>env [--json] · env refresh</code></td><td>v0.34: which milestones are on each branch named in <code>options.environments</code>, read from the local repository; <code>refresh</code> fetches those branches first (the only time Forge goes to the network for this).</td></tr>
       <tr><td><code>status --json</code></td><td>v0.25: one machine-readable snapshot (what needs you, tasks by step, milestones, switches). The cockpit and the dashboard read it; it takes no lock and leaves no trace.</td></tr>
       <tr><td><code>task block &lt;id&gt; --question "…" --option a="…" --option b="…" --recommend a</code></td><td>v0.25: park a task on a question for you, with its options and the CTO's recommendation.</td></tr>
       <tr><td><code>question list [--json] · answer &lt;id&gt; --choice &lt;key&gt; [--note]</code></td><td>v0.25: the open questions; your answer resumes the task.</td></tr>
@@ -1076,11 +1077,24 @@ claude</span>
   <p>It advises and never drives Claude: what it offers to copy is built only from Forge's own ids.
   <b>Live</b> (the rail, on by default) follows Forge without reloading: the page reads its own file again
   every few seconds and updates only what changed, so the scroll, an open task and a typed filter stay put.
+  With <code>forge config set options.environments "staging=staging, demo=demo-663d25ba, production=main"</code>
+  (label=branch, in order) each milestone shows which branches it is on and the rail names the latest milestone on
+  each. It is worked out from the local repository only (no network, no model): Forge reads each branch's history
+  once, keeps what it found in <code>forge/state/live.json</code>, and afterwards reads only the commits that arrive.
+  A <i>Live on</i> row under the Plan filter narrows the plan to the milestones on one branch, and a milestone's pull
+  request turns green once the milestone is on one of them (Forge cannot tell an open pull request from a closed one).
+  <code>forge env</code> prints the same picture in a terminal; <code>forge env refresh</code> fetches the named
+  branches first and redraws the dashboard: the only time Forge goes to the network for this, and only when you run it.
   Where something is cut off (the rail on a short window, the page under the dock, an open task or document)
   a pair of arrows at its bottom edge moves it one screen per click.
   <b>Search</b> (the dock, ⌘K / Ctrl-K, or <code>/</code>) finds tasks, milestones, pages, commands,
   settings, briefs and specs. One solid surface: what waits on you and the button that answers it; selected
-  is raised glass, amber means someone has to look, coral means it failed. Dark by default, light from the
+  is raised glass. Five state colours mean the same on every page (v0.34): green done or live, blue being built,
+  amber waits on a person, red failed, grey not started; the <code>?</code> beside the version in the rail opens the key.
+  A milestone's bar and the whole-project bar are cut by those states. Specs says of each file <i>present</i>,
+  <i>empty</i> or <i>stale</i> (not changed while three or more milestones were approved, by the file's modification
+  time); a discovery has an amber mark in the Journal; rework and the closed-per-week trend take a colour on Insights;
+  autopilot stopping at a finished milestone and that milestone's review are one card. Dark by default, light from the
   button in the rail. The typefaces (Outfit, DM Mono, SIL OFL 1.1) are embedded, so it stays one file.</p>
 
   <h3>What lives in your project</h3>

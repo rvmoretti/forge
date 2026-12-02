@@ -158,8 +158,8 @@ test('one neutral scale and one attention colour; dark unless the owner chose li
   assert.match(h, /:root\[data-theme="light"\]\{color-scheme:light;/);
   assert.match(h, /@media \(prefers-color-scheme:light\)\{:root\[data-theme="auto"\]\{color-scheme:light;/);
   assert.ok(h.indexOf("localStorage.getItem('forge.theme')") < h.indexOf('<style>'), 'the stored choice is applied before the page paints');
-  // the names the blocks use for states resolve to the neutral scale or to the accent — no second hue
-  assert.match(h, /--done:var\(--ink2\);--readyc:var\(--ink2\);--progc:var\(--ink\);--blockc:var\(--accent\);--awaitc:var\(--accent\)/);
+  // v0.34: the names the blocks use for states resolve to the five state colours
+  assert.match(h, /--done:var\(--ok\);--readyc:var\(--ink2\);--progc:var\(--run\);--blockc:var\(--bad\);--awaitc:var\(--you\)/);
   // and the generator writes no colour into the markup: the stylesheet decides, from the state the markup names
   forge(['arch', 'add', 'web', '--name', 'Web app', '--kind', 'frontend', '--runs-on', 'Cloudflare', '--confirm']);
   forge(['task', 'update', 'A', '--component', 'web']);

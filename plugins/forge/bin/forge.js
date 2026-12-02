@@ -1577,6 +1577,7 @@ const CONFIG_DOCS = [
   { key: 'options.baseBranch', def: '—', group: 'Git flow', what: 'Integration branch milestone branches start from and merge into (staging, develop). Production branches are refused.', change: 'forge config set options.baseBranch staging', why: 'Set it to the branch milestones should merge into.', risk: 'none' },
   { key: 'options.branchPattern', def: 'milestone/<id>', group: 'Git flow', what: 'Name of each milestone branch.', change: 'forge config set options.branchPattern "milestone/<id>"', why: 'Match your team\'s branch naming.', risk: 'none' },
   { key: 'options.mergeMethod', def: 'merge', group: 'Git flow', what: 'How a milestone PR is merged (merge, squash, rebase).', change: 'forge config set options.mergeMethod squash', why: 'Match how your repository merges PRs.', risk: 'none' },
+  { key: 'options.environments', def: '—', group: 'Git flow', what: 'v0.34: the branches a milestone travels through, in order, as label=branch pairs. The dashboard shows which milestones are on each. The label is what you call the place; the branch is its real name (a bare name is both). Forge reads your local view of each branch and never fetches.', change: 'forge config set options.environments "staging=staging, demo=demo-663d25ba, production=main"', why: 'Set it when the project is promoted through more than one branch.', risk: 'none' },
   { key: 'options.remote', def: 'origin', group: 'Git flow', what: 'Git remote that task commits are pushed to.', change: 'forge config set options.remote origin', why: 'When pushes go somewhere other than origin.', risk: 'none' },
   { key: 'options.gateSteps', def: '—', group: 'Git flow', what: 'Manual steps shown at milestone ship and confirmed with --steps-done ("step one || step two").', change: 'forge config set options.gateSteps "db push || deploy staging"', why: 'Manual release steps you want confirmed at every ship.', risk: 'none' },
   { key: 'options.versionStart', def: '0', group: 'Versions', what: 'Number of the first release: V0 = MVP; an existing product may start at 2.', change: 'forge config set options.versionStart 0', why: 'An existing product that already shipped versions.', risk: 'none' },
@@ -1628,6 +1629,7 @@ const COMMAND_DOCS = [
     ['forge milestone move <id> --before|--after <M> --reason …', 'Reorder (refuses breaking dependencies or started work).'],
     ['forge milestone approve <id>', 'Your approval at the gate.'],
     ['forge milestone ship <id>', 'Open the milestone PR (git flow).'],
+    ['forge env [--json] | env refresh', 'v0.34: which milestones are on each branch named in options.environments, read from the local repository. refresh fetches those branches first: the one time Forge goes to the network for this, and only when you run it.'],
     ['forge milestone security <id> --brief', 'Print the security-pass prompt for a fresh reviewer.'],
     ['forge release list | add | move | tag', 'Releases (V0 = MVP, V1 …) above milestones.'] ] },
   { group: 'Architecture and screens', items: [
@@ -2216,7 +2218,8 @@ function needsCard(n, snap) {
   }
   if (n.kind === 'milestone-review') {
     return `<div class="ncard" data-key="r:${esc(n.milestone)}"><h3><span class="nk">Your review</span> milestone <a href="#/plan/${encodeURIComponent(n.milestone)}">${esc(n.milestone)}</a></h3>
-      <div>It is finished. Try it, then tell the Claude session your verdict and any changes. To approve it as it is, type ${sayIt(`approve ${n.milestone}`)}</div></div>`;
+      <div>It is finished. Try it, then tell the Claude session your verdict and any changes. To approve it as it is, type ${sayIt(`approve ${n.milestone}`)}</div>
+      ${n.autopilotStopped ? '<div class="mut">Autopilot stopped here: it does not start the next milestone before your verdict.</div>' : ''}</div>`;
   }
   if (n.kind === 'hardening-due') {
     return `<div class="ncard" data-key="h:${esc(n.release)}"><h3><span class="nk">Release</span> ${esc(n.release)} is ready to be hardened</h3>
@@ -2283,12 +2286,13 @@ function cockpitPages(snap) {
     if (g.perMilestone) steps.push(g.ship ? step('ok', 'Ship', g.ship.pr ? `<a href="${esc(g.ship.pr)}">pull request opened</a>` : 'shipped') : step('wait', 'Ship', 'one pull request, after your review'));
     gate = `<ol class="gsteps" id="gate" aria-label="What stands between ${esc(g.milestone)} and shipped">${steps.join('')}</ol>`;
   }
-  return { ok: true, count: need.length, needs, steer, flow, flowHead, scope, scopeHead, recent, gate, stages: stagesById };
+  return { ok: true, count: need.length, gateFor: snap.gate ? snap.gate.milestone : null, needs, steer, flow, flowHead, scope, scopeHead, recent, gate, stages: stagesById };
 }
 
 // v0.33: the look — panes of dark glass over a dim, softly lit ground. One surface is solid: the thing that waits
 // on the owner, and the button that answers it (white in the dark theme, near-black in the light one). "Selected"
 // and "you are here" are raised glass, never solid. Amber says someone has to look; coral says it failed. Colours
+// v0.34 adds five state colours (green done, blue running, amber waits on a person, red failed, grey idle). Colours
 // are variables only: a block that hard-codes one stops following the theme. The few icons are drawn here (no
 // icon font, no network: the file stays self-contained).
 const DASH_ICONS = {
@@ -2311,7 +2315,8 @@ const DASH_DARK = 'color-scheme:dark;--bg:#1b1a18;--glow-a:rgba(214,170,120,.4);
   '--c-lit:rgba(244,244,241,.95);--c-onlit:#1a1917;--c-onlit2:#55524d;--c-litchip:rgba(26,25,23,.07);--c-litline:rgba(26,25,23,.12);--c-litline3:rgba(26,25,23,.3);--c-litacc:#8a4a12;' +
   '--litshadow:0 0 0 .5px rgba(255,255,255,.9) inset,0 18px 50px -18px rgba(255,236,205,.5);' +
   '--accent:#ffcf8f;--accsoft:rgba(255,207,143,.16);--danger:#ffb0a1;--ondanger:#1a1917;' +
-  '--shadow3:0 30px 80px -24px rgba(0,0,0,.8);--logo:none;';
+  '--shadow3:0 30px 80px -24px rgba(0,0,0,.8);--logo:none;' +
+  '--ok:#8fe0a8;--okbg:rgba(125,220,154,.16);--oks:#5fcf86;--run:#9ccbff;--runbg:rgba(142,197,255,.16);--runs:#6fb1ff;--you:#ffcf8f;--youbg:rgba(255,207,143,.16);--yous:#ffb957;--bad:#ffb0a1;--badbg:rgba(255,176,161,.16);--bads:#ff8f7a;--on:#10160f;';
 const DASH_LIGHT = 'color-scheme:light;--bg:#e9ebee;--glow-a:rgba(255,226,190,.85);--glow-b:rgba(150,172,200,.55);--glow-c:rgba(176,188,206,.6);' +
   '--ink:#17181b;--ink2:#34373d;--ink3:#4d5158;--ink4:rgba(23,24,27,.5);' +
   '--pane:rgba(255,255,255,.56);--paneshadow:inset 0 1px 0 #fff,inset 0 0 0 .5px rgba(255,255,255,.9),0 22px 44px -30px rgba(40,52,74,.5);' +
@@ -2321,7 +2326,8 @@ const DASH_LIGHT = 'color-scheme:light;--bg:#e9ebee;--glow-a:rgba(255,226,190,.8
   '--c-lit:rgba(23,24,27,.96);--c-onlit:#f5f5f3;--c-onlit2:rgba(255,255,255,.78);--c-litchip:rgba(255,255,255,.12);--c-litline:rgba(255,255,255,.16);--c-litline3:rgba(255,255,255,.34);--c-litacc:#ffcf8f;' +
   '--litshadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 40px -18px rgba(23,24,27,.55);' +
   '--accent:#8a4a12;--accsoft:rgba(138,74,18,.1);--danger:#a93226;--ondanger:#ffffff;' +
-  '--shadow3:0 30px 80px -30px rgba(40,52,74,.5);--logo:invert(1);';
+  '--shadow3:0 30px 80px -30px rgba(40,52,74,.5);--logo:invert(1);' +
+  '--ok:#17663a;--okbg:#d7f0e0;--oks:#1b7a40;--run:#1d5fae;--runbg:#dbe8fa;--runs:#2f7fe0;--you:#8a4a12;--youbg:#fae6cb;--yous:#d98a1f;--bad:#a93226;--badbg:#f9dbd6;--bads:#cf4a3b;--on:#ffffff;';
 
 const DASH_CSS = `/* Forge dashboard. Panes of glass over a dim, softly lit ground; a status rail on the left, a dock at the bottom.
    ONE surface is solid: what waits on the owner and the button that answers it. Selected and "you are here" are
@@ -2331,8 +2337,8 @@ const DASH_CSS = `/* Forge dashboard. Panes of glass over a dim, softly lit grou
 @@DARK@@}
 :root[data-theme="light"]{@@LIGHT@@}
 @media (prefers-color-scheme:light){:root[data-theme="auto"]{@@LIGHT@@}}
-/* the names the blocks use for states all resolve to the neutral scale or to the one attention colour */
-:root{--done:var(--ink2);--readyc:var(--ink2);--progc:var(--ink);--blockc:var(--accent);--awaitc:var(--accent);--link:var(--ink);
+/* five states, five colours, the same meaning on every page: green done, blue being built, amber waits on a person, red failed, grey idle */
+:root{--done:var(--ok);--readyc:var(--ink2);--progc:var(--run);--blockc:var(--bad);--awaitc:var(--you);--link:var(--ink);
 --solid:var(--c-lit);--onsolid:var(--c-onlit)}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;scroll-padding-top:40px}
@@ -2375,14 +2381,21 @@ main:focus{outline:0}
 .phases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .phase{display:flex;flex-direction:column;padding:12px 14px;border-radius:var(--r2);background:var(--well);font-size:17px;font-weight:500;text-transform:capitalize;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .phase::before{content:attr(data-k);font-size:13px;font-weight:400;color:var(--ink3);text-transform:none}
-.phase.apstop{color:var(--accent)}
+.phase.apstop{color:var(--you)}.phase.ap{color:var(--ok)}
 .railsec{display:flex;flex-direction:column;gap:8px}
 .railsec h2{font-size:17px;font-weight:500;letter-spacing:0}
 .railfoot{margin-top:auto;display:flex;align-items:center;gap:8px}
+.railtop{position:relative}.railtop .ver{margin-left:auto}
+.keyd>summary{list-style:none;cursor:pointer;user-select:none;position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:500;color:var(--ink);background:var(--well)}
+.keyd>summary::-webkit-details-marker{display:none}.keyd>summary::after{content:"";position:absolute;inset:-6px}.keyd>summary:hover{background:var(--hover2)}
+.keyd[open]>summary{background:var(--raised);box-shadow:var(--raisering)}
+.keypop{position:absolute;left:0;right:0;top:calc(100% + 12px);z-index:6;padding:16px 16px 14px;border-radius:var(--r2);background:var(--card);box-shadow:var(--paneshadow),var(--shadow3);display:flex;flex-direction:column;gap:10px;font-size:14px;color:var(--ink2)}
+.keypop h2{font-size:15px;font-weight:500;letter-spacing:0;color:var(--ink)}.keypop h2~h2{margin-top:6px}.keypop b{font-weight:500;color:var(--ink)}.keypop p{font-size:13px;color:var(--ink3)}.keypop code{font-size:12px}
+.keyl{list-style:none;display:flex;flex-direction:column;gap:7px}.keyl li{display:flex;align-items:center;gap:10px;min-width:0}.keyl li>span:last-child{min-width:0;overflow-wrap:anywhere}.keyl .menv{flex:none}
 .livebox{flex:1;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 6px;border-radius:var(--r3);cursor:pointer;color:var(--ink2);user-select:none;white-space:nowrap}
 .livebox input{position:absolute;opacity:0;pointer-events:none}
 .livebox i{width:9px;height:9px;border-radius:50%;background:var(--ink4);flex:none}
-.livebox input:checked+i{background:var(--ink);box-shadow:0 0 0 5px var(--track)}
+.livebox input:checked+i{background:var(--oks);box-shadow:0 0 0 5px var(--okbg)}
 .livebox.beat input:checked+i{animation:beat .9s ease}
 .livebox:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 @keyframes beat{30%{transform:scale(1.7)}}
@@ -2439,9 +2452,18 @@ section.page{animation:pagein .22s var(--ease)}
 .pill{display:inline-flex;align-items:center;font-size:13px;border-radius:99px;padding:0 10px;line-height:24px;white-space:nowrap;color:var(--ink2);background:var(--chip);vertical-align:1px}
 .pill[data-t="you"]{color:var(--c-onlit);background:var(--c-lit)}
 .pill[data-t="rec"]{background:none;padding:0;color:var(--ink3)}
+.pill.ok,.bdg.ok{color:var(--ok);background:var(--okbg)}.pill.run{color:var(--run);background:var(--runbg)}.pill.you,.bdg.warn{color:var(--you);background:var(--youbg)}.pill.bad,.bdg.bad{color:var(--bad);background:var(--badbg)}.pill.off{color:var(--ink3)}
+.pill.ok::before,.pill.run::before,.pill.you::before,.pill.bad::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+.c-ok{color:var(--ok)}.c-run{color:var(--run)}.c-you{color:var(--you)}.c-bad{color:var(--bad)}
+.dotc{width:9px;height:9px;border-radius:50%;flex:none;align-self:center;background:var(--ink4)}.dotc.ok{background:var(--oks)}.dotc.run{background:var(--runs)}.dotc.you{background:var(--yous)}.dotc.bad{background:var(--bads)}
 .ok{color:var(--ink3)} .warn{color:var(--accent)} .bad{color:var(--danger)}
 .pbar{height:6px;border-radius:99px;background:var(--track);overflow:hidden;display:block}
-.pbar i{display:block;height:100%;border-radius:99px;background:var(--ink)}
+.pbar i{display:block;height:100%;border-radius:99px;background:var(--oks)}
+/* the same bar split by state: closed, running, waiting on you, failed, the rest */
+.sbar{display:flex;gap:2px;height:6px;border-radius:99px;overflow:hidden;background:var(--track)}.sbar i{display:block;height:100%}
+.sbar .ok{background:var(--oks)}.sbar .run{background:var(--runs)}.sbar .you{background:var(--yous)}.sbar .bad{background:var(--bads)}
+.side .railsub~.sbar{margin-top:10px}.railbrk{font-size:13px;color:var(--ink3);margin-top:6px}
+.envrow{display:flex;align-items:baseline;gap:8px;min-height:28px;font-size:14px}.envrow b{font-weight:500;flex:0 0 88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.envrow a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;font-family:var(--mono);font-size:13px}
 /* ---- home ---- */
 .hero{margin:0 4px 20px}
 .needsyou .glyph{display:none}
@@ -2495,12 +2517,17 @@ code.copyable.cmd{white-space:pre-wrap;word-break:break-word;overflow:visible;pa
 .mk,.stripe{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;border:1.5px solid var(--ink4)}
 .mk::after,.stripe::after{content:"";display:block}
 .t-run>a{background:linear-gradient(var(--well),var(--well)),var(--pane)}
-.t-run .mk,details.icd[data-s="IN_PROGRESS"] .stripe{border-color:var(--ink)}
-.t-run .mk::after,details.icd[data-s="IN_PROGRESS"] .stripe::after{width:8px;height:8px;border-radius:50%;background:var(--ink);animation:pulse 2s ease-in-out infinite}
+.t-run .mk,details.icd[data-s="IN_PROGRESS"] .stripe{border-color:var(--runs)}
+.t-run .mk::after,details.icd[data-s="IN_PROGRESS"] .stripe::after{width:8px;height:8px;border-radius:50%;background:var(--runs);animation:pulse 2s ease-in-out infinite}
 .t-you .mk,.railneed .mk,details.icd[data-q="1"] .stripe{border:0;background:var(--ink)}
 .t-you .mk::after,.railneed .mk::after,details.icd[data-q="1"] .stripe::after{width:8px;height:8px;border-radius:50%;background:var(--onsolid)}
 .t-done>a{color:var(--ink3)}
-.t-done .mk,details.icd[data-s="DONE"] .stripe,.t-wait .mk,details.icd[data-s="BLOCKED"]:not([data-q="1"]) .stripe,details.icd[data-s="CANCELLED"] .stripe{border:0;background:var(--chip)}
+.t-wait .mk,details.icd[data-s="BLOCKED"]:not([data-q="1"]) .stripe,details.icd[data-s="CANCELLED"] .stripe{border:0;background:var(--chip)}
+.t-done .mk,details.icd[data-s="DONE"] .stripe{border:0;background:var(--okbg);color:var(--ok)}
+.t-bad .mk,details.icd[data-f="1"]:not([data-q="1"]) .stripe{border:0;background:var(--badbg);color:var(--bad)}
+.t-bad .mk::after,details.icd[data-f="1"]:not([data-q="1"]) .stripe::after{content:"!";width:auto;height:auto;border:0;font-size:14px;font-weight:600;line-height:1}
+.t-bad .ts{color:var(--bad)}
+.tile>a{position:relative}.tp{position:absolute;top:17px;right:14px}
 .t-done .mk::after,details.icd[data-s="DONE"] .stripe::after{width:13px;height:13px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
 .t-wait .mk::after,details.icd[data-s="BLOCKED"]:not([data-q="1"]) .stripe::after{width:6px;height:10px;border-left:2px solid currentColor;border-right:2px solid currentColor}
 details.icd[data-s="CANCELLED"] .stripe::after{width:10px;border-top:2px solid currentColor}
@@ -2512,8 +2539,8 @@ details.icd[data-s="CANCELLED"] .stripe::after{width:10px;border-top:2px solid c
 .feed li{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:14px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line2)}
 .feed li:last-child{border-bottom:0;padding-bottom:0} .feed li:first-child{padding-top:0}
 .feed i{width:7px;height:7px;border-radius:50%;background:var(--ink4);transform:translateY(-2px);justify-self:center}
-.feed .t-good{font-weight:500} .feed .t-good i{background:var(--ink)}
-.feed .t-bad i{background:var(--danger)} .feed .t-warn i{background:var(--accent)}
+.feed .t-good{font-weight:500} .feed .t-good i{background:var(--oks)}
+.feed .t-bad i{background:var(--bads)} .feed .t-warn i{background:var(--yous)}
 .feed time{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sw{margin-left:auto;width:9px;height:9px;border-radius:50%;background:var(--ink4)}
 .sw.on{background:var(--ink);box-shadow:0 0 0 5px var(--track);animation:pulse 2s ease-in-out infinite}
@@ -2522,36 +2549,41 @@ details.icd[data-s="CANCELLED"] .stripe::after{width:10px;border-top:2px solid c
 .gsteps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 12px;align-items:center;padding:10px 14px;border-radius:var(--r2);background:var(--well)}
 .gsteps i{grid-row:1/3;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;border:1.5px solid var(--ink4);color:transparent}
 .gsteps b{font-weight:500} .gsteps span{color:var(--ink3);font-size:13px;min-width:0}
-.gsteps .g-ok i{border:0;background:var(--chip);color:var(--ink)}
+.gsteps .g-ok i{border:0;background:var(--okbg);color:var(--ok)}
 .gsteps .g-bad i{border:0;background:var(--danger);color:var(--ondanger)} .gsteps .g-bad span{color:var(--danger)}
-.gsteps .g-now i,.gsteps .g-run i{border-color:var(--ink)}
-.gsteps .g-now i::after,.gsteps .g-run i::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.gsteps .g-now i,.gsteps .g-run i{border-color:var(--runs)}
+.gsteps .g-now i::after,.gsteps .g-run i::after,.gsteps .g-you i::after,.gsteps .g-warn i::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--runs)}
+.gsteps .g-you i::after,.gsteps .g-warn i::after{background:var(--yous)}
 .gsteps .g-run i::after{animation:pulse 1.6s ease-in-out infinite}
-.gsteps .g-you i,.gsteps .g-warn i{border-color:var(--accent)} .gsteps .g-you span,.gsteps .g-warn span{color:var(--accent)}
+.gsteps .g-you i,.gsteps .g-warn i{border:0;background:var(--youbg)} .gsteps .g-you span,.gsteps .g-warn span{color:var(--you)}
+.gsteps .g-ok i::before{content:"";width:13px;height:13px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+/* in the rail the gate is one line per step */
+.side .gsteps{gap:0}.side .gsteps li{grid-template-columns:26px auto minmax(0,1fr);gap:0 10px;padding:4px 0;background:none;border-radius:0}.side .gsteps i{grid-row:auto}.side .gsteps span{text-align:right}
 /* ---- charts ---- */
 #milestone>h3 a{font-size:19px;font-weight:500;letter-spacing:-.01em}
 .flow{display:flex;flex-wrap:wrap;align-items:center;gap:24px}
 .ring{width:136px;height:136px;flex:none}
 .ring circle{fill:none;stroke-width:10;stroke-linecap:round;stroke:var(--track)}
-.ring .f-done{stroke:var(--ink)}
-.ring .f-review,.ring .f-verify,.ring .f-test,.ring .f-implement,.ring .f-prepare,.ring .f-cto,.ring .f-brief{stroke:var(--ink4)}
-.ring .f-blocked{stroke:var(--accent)}
+.ring .f-done{stroke:var(--oks)}
+.ring .f-review,.ring .f-verify,.ring .f-test,.ring .f-implement,.ring .f-prepare,.ring .f-cto,.ring .f-brief{stroke:var(--runs)}
+.ring .f-blocked{stroke:var(--yous)}
 .ring .rn{font-size:38px;font-weight:300;letter-spacing:-.03em;fill:var(--ink);font-variant-numeric:tabular-nums}
 .ring .rl{font-size:12px;fill:var(--ink3)}
 .flowkey{list-style:none;display:flex;flex-direction:column;gap:7px;font-size:14px;min-width:0}
 .flowkey span{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
-.flowkey i{width:9px;height:9px;border-radius:50%;display:block;background:var(--ink4)}
+.flowkey i{width:9px;height:9px;border-radius:50%;display:block;background:var(--runs)}
 .flowkey b{font-weight:500}
-.flowkey .f-done i{background:var(--ink)} .flowkey .f-blocked i{background:var(--accent)} .flowkey .f-todo i{background:var(--track)}
+.flowkey .f-done i{background:var(--oks)} .flowkey .f-blocked i{background:var(--yous)} .flowkey .f-todo i{background:var(--track)}
 .msfacts{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line2);padding-top:14px}
 .msfacts>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;font-size:14px}
 .msfacts dt{color:var(--ink3);font-size:13px} .msfacts dd b{font-weight:500}
-.msfacts .pbar{margin-top:8px}
+.msfacts .pbar,.msfacts .sbar{margin-top:8px}
 .actnum{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--ink3)}
+.actnum .pill{margin-left:auto}
 .actnum b{font-size:44px;font-weight:300;letter-spacing:-.03em;line-height:1;color:var(--ink)}
 .bars{display:flex;align-items:flex-end;gap:5px;height:76px;margin-top:auto}
-.bars i{flex:1;height:var(--h);min-height:5px;border-radius:99px;background:var(--ink4)}
-.bars i.z{background:var(--track)} .bars i.now{background:var(--ink)}
+.bars i{flex:1;height:var(--h);min-height:5px;border-radius:99px;background:var(--oks);opacity:.55}
+.bars i.z{background:var(--track);opacity:1} .bars i.now{opacity:1}
 .barsx{display:flex;justify-content:space-between;font-size:13px;color:var(--ink3)}
 /* ---- plan ---- */
 .workbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
@@ -2562,6 +2594,10 @@ details.icd[data-s="CANCELLED"] .stripe::after{width:10px;border-top:2px solid c
 .seg button{min-height:44px;padding:0 16px;border:0;border-radius:var(--r3);background:none;color:var(--ink);cursor:pointer;white-space:nowrap;transition:background .15s}
 .seg button:hover{background:var(--hover2)}
 .seg button.on{background:var(--raised);box-shadow:var(--raisering);font-weight:500}
+.seg button[data-f="needs"]::before,.seg button[data-f="active"]::before,.seg button[data-f="done"]::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:var(--yous)}
+.seg button[data-f="active"]::before{background:var(--runs)}.seg button[data-f="done"]::before{background:var(--oks)}
+#wgenv button::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;border:1.5px solid var(--ink4);box-sizing:border-box}#wgenv button.on::before{border:0;background:var(--oks)}
+.wbreak{flex-basis:100%;height:0;margin-top:-10px}
 .seg button .n{font-size:13px;font-weight:400;color:var(--ink3);margin-left:8px;font-variant-numeric:tabular-nums}
 .ghost{min-height:52px;padding:0 18px;border:0;border-radius:var(--r2);color:var(--ink);cursor:pointer;margin-left:auto;white-space:nowrap}
 .ghost[aria-pressed="true"]{background:var(--raised);box-shadow:var(--raisering);font-weight:500}
@@ -2578,14 +2614,23 @@ details.sec>summary::-webkit-details-marker{display:none}
 details.sec>summary::before{content:"";flex:none;width:7px;height:7px;border-right:1.6px solid var(--ink2);border-bottom:1.6px solid var(--ink2);transform:rotate(-45deg);transition:transform .2s var(--ease);align-self:center;margin:0 4px}
 details.sec[open]>summary::before{transform:rotate(45deg) translate(-2px,-2px)}
 details.sec.sub{margin:12px 0 0;overflow:hidden}
-details.sec.sub>summary{min-height:60px;padding:10px 20px;align-items:center;flex-wrap:wrap;gap:6px 14px;color:var(--ink3)}
-details.sec.sub>summary>code{background:none;padding:0;color:var(--ink3)}
-/* the name pushes the rest to the right; the bar has a fixed slot at the edge so the bars line up down the page */
-details.sec.sub>summary>b{font-weight:500;color:var(--ink);font-size:17px;margin-right:auto}
+/* a milestone header reads across in fixed columns, so a page of them reads down as a table */
+details.sec.sub>summary,.mhead{display:grid;grid-template-columns:16px 46px minmax(0,1fr) 184px auto 62px 88px 176px;gap:0 14px;align-items:center}
+details.sec.sub>summary{min-height:60px;padding:8px 20px;color:var(--ink3)}
+details.sec.sub>summary>*{grid-row:1}
+details.sec.sub>summary::before{grid-column:1;margin:0 4px}
+.mhead{padding:0 20px;margin:12px 0 -4px;font-size:13px;color:var(--ink3)}.mhead>:nth-child(1){grid-column:3}.mhead>:nth-child(4),.mhead>:last-child{text-align:right}
+.vtag{grid-column:2}.mname{grid-column:3;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
+.mname code{background:none;padding:0;color:var(--ink3);margin-right:8px}.mname b{font-weight:500;color:var(--ink);font-size:16px}
+.mstat{grid-column:4;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mopen{font-size:13px;color:var(--you);white-space:nowrap}
+.menv{grid-column:5;display:inline-flex;gap:4px}.menv i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:600;border:1.5px solid var(--ink4);color:var(--ink3)}.menv i.on{border:0;background:var(--oks);color:var(--on)}.menv i.unk{border-style:dashed}
+.mpr{grid-column:7;font-family:var(--mono);font-size:13px;color:var(--ink2);background:var(--chip);border-radius:99px;padding:0 10px;line-height:24px;text-decoration:none;white-space:nowrap;justify-self:start}.mpr:hover{background:var(--hover2)}
+.mpr.ok{color:var(--ok);background:var(--okbg)}.mpr.ok::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+.mcount{grid-column:3;grid-row:2!important}.mcount:empty{display:none}
 details.sec.sub>summary>.mut[title^="git log"]{display:none}
-.mprog{order:9;display:flex;align-items:center;justify-content:flex-end;gap:14px;flex:none;margin-left:auto}
-.mprog .pbar{width:90px;flex:none} .mprog .mut{min-width:64px;text-align:right}
-.grow{color:var(--accent)!important}
+.mprog{grid-column:8;display:flex;align-items:center;justify-content:flex-end;gap:14px}
+.mprog .pbar,.mprog .sbar{width:90px;flex:none} .mprog .mut{min-width:64px;text-align:right}
+.grow{grid-column:6;text-align:right;white-space:nowrap}
 .mcount{font-size:13px;color:var(--ink3)}
 .mgb{padding:0 6px 6px;display:flex;flex-direction:column}
 summary.irow{display:grid;grid-template-columns:26px 84px minmax(0,1fr) auto;gap:0 14px;align-items:center;padding:6px 14px;cursor:pointer;user-select:none;list-style:none;min-height:52px;border-radius:14px;transition:background .12s}
@@ -2606,6 +2651,8 @@ summary.irow .iid .vlab{display:none}
 .imeta{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink3);justify-content:flex-end;font-variant-numeric:tabular-nums;white-space:nowrap}
 summary.irow .imeta .st{display:none}
 .imeta .stg{font-weight:400}
+details.icd[data-s="IN_PROGRESS"] .imeta .stg{color:var(--run);background:var(--runbg);border-radius:99px;padding:0 10px;line-height:24px}
+details.icd[data-f="1"]:not([data-q="1"]) .imeta .stg{color:var(--bad)}
 .st{font-size:13px;border-radius:99px;padding:0 10px;line-height:24px;white-space:nowrap;background:var(--chip);color:var(--ink2);text-transform:lowercase}
 .st.s-block{color:var(--accent)}
 .cchip{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:400;border-radius:7px;padding:0 8px;line-height:24px;background:var(--chip);color:var(--ink3);white-space:nowrap}
@@ -2702,6 +2749,7 @@ details.icd.flash>summary,details.sec.sub.flash>summary,.flash{animation:flash 1
 .pk{font-size:13px;color:var(--ink3);text-transform:lowercase;margin-bottom:4px}
 .pk::first-letter{text-transform:uppercase}
 .pacestrip .pv{font-weight:300;font-size:36px;line-height:1.15;letter-spacing:-.03em;font-variant-numeric:tabular-nums;text-align:left;color:var(--ink)!important}
+.pacestrip .pv.good{color:var(--ok)!important}.pacestrip .pv.watch{color:var(--you)!important}.pacestrip .pv.low{color:var(--bad)!important}
 .pacestrip .pv small{display:block;font-size:13px;line-height:1.4;color:var(--ink3);font-weight:400;letter-spacing:0;margin-top:4px}
 .pacestrip .pv i{font-style:normal;color:var(--ink3)}
 .pacestrip .pv span[style]{font-size:13px!important;font-weight:400;letter-spacing:0;color:var(--ink2);line-height:1.5;display:block}
@@ -2762,7 +2810,9 @@ tr[data-ms].sel td{background:var(--hover2)}
 .acard{position:relative;z-index:3;text-align:left;background:var(--card);border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--r2);padding:12px 14px;display:flex;flex-direction:column;gap:2px;cursor:pointer;width:100%;max-width:240px;justify-self:center;min-width:0;min-height:44px}
 .acard:hover{box-shadow:inset 0 0 0 1px var(--line3)}
 .acard.sel{box-shadow:inset 0 0 0 1.5px var(--ink)}
-.acard.draft{box-shadow:none;outline:1.5px dashed var(--accent);outline-offset:-1.5px}
+.acard.draft{box-shadow:none;outline:1.5px dashed var(--yous);outline-offset:-1.5px}
+.acard b::after{content:"confirmed";float:right;margin-left:8px;font-size:12px;font-weight:400;border-radius:99px;padding:0 8px;line-height:20px;color:var(--ok);background:var(--okbg)}
+.acard.draft b::after{content:"draft";color:var(--you);background:var(--youbg)}
 .acard b{font-size:15px;font-weight:500;color:var(--ink)}
 .acard .as{font-size:13px;color:var(--ink3);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .acard .ap{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
@@ -2789,6 +2839,8 @@ tr[data-ms].sel td{background:var(--hover2)}
 .sthumb.none{display:grid;place-items:center;font-size:13px;color:var(--ink3)}
 .sb{padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .sb b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb b::after{content:"mock";margin-left:8px;font-size:12px;font-weight:400;border-radius:99px;padding:1px 8px;color:var(--ok);background:var(--okbg)}
+.scard:has(.sthumb.none) .sb b::after{content:"no mock";color:var(--ink3);background:var(--chip)}
 .sb .mut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp{font-size:13px;color:var(--ink3)}
 .jgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
@@ -2798,6 +2850,7 @@ tr[data-ms].sel td{background:var(--hover2)}
 .jitem:last-child{padding-bottom:0}
 .jitem::before{content:"";position:absolute;left:0;top:6px;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink4)}
 .jitem.human::before{border:0;background:var(--ink)}
+.jitem.disc::before{border:0;background:var(--yous)}.tag.d{color:var(--you);background:var(--youbg)}
 .jitem b{display:block;font-weight:500}
 .jitem p{font-size:14px;color:var(--ink2);margin-top:2px}
 .jitem .ts{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
@@ -2806,7 +2859,8 @@ tr[data-ms].sel td{background:var(--hover2)}
 .syscard{overflow:hidden;display:flex;flex-direction:column;padding:6px 20px}
 .sysrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:12px 0;border-bottom:1px solid var(--line2)}
 .syscard>.sysrow:has(.bdg.ok){order:1}
-.sysrow .bdg{font-size:13px;width:56px;flex:none;text-transform:lowercase}
+.sysrow .bdg{display:inline-flex;justify-content:center;font-size:13px;min-width:66px;flex:none;text-transform:lowercase;border-radius:99px;padding:0 10px;line-height:24px;background:var(--chip)}
+.sysrow .bdg.ok{background:var(--okbg)}.sysrow .bdg.warn{background:var(--youbg)}.sysrow .bdg.bad{background:var(--badbg)}
 .sysrow .n{width:190px;flex:none;font-weight:500}
 .sysrow .d{color:var(--ink3);font-size:13px;min-width:0;overflow-wrap:anywhere;flex:1 1 240px}
 .metmore{order:2} .metmore>summary{cursor:pointer;list-style:none;color:var(--ink2);min-height:48px;display:flex;align-items:center}
@@ -2840,8 +2894,9 @@ table.cfgt td:nth-child(4){grid-area:what;max-width:72ch}
 table.cfgt td:nth-child(5){grid-area:why;color:var(--ink3);font-size:13px;max-width:72ch} table.cfgt td:nth-child(5)::before{content:"Change it when: ";color:var(--ink2)}
 table.cfgt td:nth-child(6){grid-area:risk;font-size:13px;color:var(--ink3)} table.cfgt td:nth-child(6)::before{content:"Risk: "}
 table.cfgt td:nth-child(7){grid-area:chg;margin-top:6px}
-.risk{display:inline;font-size:13px;color:var(--ink2);white-space:nowrap}
-.risk-testfirst,.risk-medium{color:var(--accent)}
+.risk{display:inline-block;font-size:13px;color:var(--ink2);background:var(--chip);border-radius:99px;padding:0 10px;line-height:24px;white-space:nowrap}
+.risk-testfirst,.risk-medium{color:var(--you);background:var(--youbg)}.risk-high{color:var(--bad);background:var(--badbg)}
+table.cfgt tr[data-mine="1"] td:nth-child(1)::after{content:"changed here";display:inline-block;margin-top:8px;font-size:13px;border-radius:99px;padding:0 10px;line-height:24px;color:var(--run);background:var(--runbg)}
 table.cmdt td:first-child{width:44%}
 .cmdgroup{margin-top:14px}
 /* ---- narrower screens: the rail becomes a card on top, the dock stays under the thumb ---- */
@@ -2849,11 +2904,12 @@ table.cmdt td:first-child{width:44%}
 @media (max-width:940px){
   .shell{flex-direction:column;align-items:stretch;padding:16px;gap:16px}
   .side{position:relative;top:0;width:auto;max-height:none} .railsec{display:none} .stage{min-height:0}
+  .side,.sidein{overflow:visible} .side{z-index:6} .keyl .menv{display:inline-flex}
   .ovgrid,.telgrid,.jgrid,.dgrid,.dpair,.archfoot{grid-template-columns:minmax(0,1fr)}
   .lane{grid-template-columns:1fr}
   summary.irow{grid-template-columns:26px minmax(0,1fr) auto} .iid{display:none}
   .prow{grid-template-columns:minmax(0,1fr) 56px} .prow .pstack{grid-column:1/-1;grid-row:2}
-  .mprog .pbar{width:56px}
+  details.sec.sub>summary{grid-template-columns:16px minmax(0,1fr) auto;row-gap:6px} .mhead,details.sec.sub>summary>.vtag,.menv,.grow,.mpr{display:none} .mname{grid-column:2} .mstat{grid-column:2;grid-row:2!important} .mprog{grid-column:3} .mprog .pbar,.mprog .sbar{width:56px}
   table.cfgt tr{grid-template-columns:minmax(0,1fr);grid-template-areas:"key" "what" "why" "now" "def" "chg" "risk"}
   .docpanel{top:0;right:0;bottom:0;width:100vw!important;border-radius:0}
   .dockwrap{bottom:12px}
@@ -2919,7 +2975,9 @@ function dashClient() {
   tick(); setInterval(tick,30000);
 
   /* ---- Plan: one filter made of the search box, the quick filter and a part ---- */
-  var mode = 'all', comp = null, folded = false;
+  var mode = 'all', comp = null, folded = false, envSel = null;
+  /* "Live on" narrows the plan to the milestones that are on one branch; it hides milestones, never single tasks */
+  function envOn(d) { return envSel === null || (' ' + (d.getAttribute('data-on') || '') + ' ').indexOf(' ' + envSel + ' ') >= 0; }
   var EMPTY = {
     needs: 'Nothing needs you right now — no item is blocked on a question for you and no milestone is waiting for your review.',
     active: 'No work is in flight — nothing is in progress and nothing is open in the current milestone.',
@@ -2943,6 +3001,7 @@ function dashClient() {
     var groups = all('details.sec.sub');
     groups.forEach(function (d) {
       var gate = d.getAttribute('data-gate') || '', n = 0;
+      if (!envOn(d)) { d.style.display = 'none'; var c0 = d.querySelector('.mcount'); if (c0) c0.textContent = ''; return; }
       all('details.icd', d).forEach(function (r) {
         var hit = matches(r, gate, mode) && (!q || r.textContent.toLowerCase().indexOf(q) >= 0) &&
           (!comp || r.getAttribute('data-comp') === comp || r.getAttribute('data-arch') === comp);
@@ -2954,19 +3013,32 @@ function dashClient() {
       if (narrowed) { if (d.dataset.wasOpen === undefined) d.dataset.wasOpen = d.open ? '1' : '0'; d.open = n > 0 && !folded; d.style.display = n ? '' : 'none'; }
       else { d.style.display = ''; if (d.dataset.wasOpen !== undefined) { d.open = d.dataset.wasOpen === '1'; delete d.dataset.wasOpen; } }
     });
-    all('.relh').forEach(function (h) { h.style.display = narrowed ? 'none' : ''; });
-    var none = $('wgnone');
+    /* a release heading stays only while a milestone under it is still shown */
+    all('.relh').forEach(function (h) {
+      var showH = !narrowed;
+      if (showH && envSel !== null) { showH = false; for (var e = h.nextElementSibling; e && !e.classList.contains('relh'); e = e.nextElementSibling) if (e.style.display !== 'none') { showH = true; break; } }
+      h.style.display = showH ? '' : 'none';
+    });
+    var none = $('wgnone'), envBtn = envSel === null ? null : document.querySelector('#wgenv button[data-e="' + envSel + '"]');
     if (none) {
-      var show = narrowed && !total;
+      var show = (narrowed || envSel !== null) && !total;
       none.hidden = !show;
-      none.textContent = show ? (q ? ('Nothing matches “' + i.value + '”.') : comp ? ('No work is tagged to ' + comp + '.') : EMPTY[mode]) : '';
+      none.textContent = show ? (q ? ('Nothing matches “' + i.value + '”.') : comp ? ('No work is tagged to ' + comp + '.')
+        : envBtn && mode === 'all' ? ('No milestone is on ' + envBtn.firstChild.textContent + ' yet, as far as your local checkout shows.') : EMPTY[mode]) : '';
     }
     /* counts use the same predicate the filter uses, so a button can never promise items the filter would not show */
     all('#wgseg button').forEach(function (b) {
       var m = b.getAttribute('data-f'), n = 0;
-      groups.forEach(function (d) { var gate = d.getAttribute('data-gate') || ''; all('details.icd', d).forEach(function (r) { if (matches(r, gate, m)) n++; }); });
+      groups.forEach(function (d) { if (!envOn(d)) return; var gate = d.getAttribute('data-gate') || ''; all('details.icd', d).forEach(function (r) { if (matches(r, gate, m)) n++; }); });
       var sp = b.querySelector('.n'); if (sp && sp.textContent !== String(n)) sp.textContent = n;
       b.classList.toggle('on', m === mode);
+    });
+    /* a branch button counts the milestones on it, and says whether it is the one chosen */
+    all('#wgenv button').forEach(function (b) {
+      var e = b.getAttribute('data-e'), n = 0;
+      groups.forEach(function (d) { if ((' ' + (d.getAttribute('data-on') || '') + ' ').indexOf(' ' + e + ' ') >= 0) n++; });
+      var sp = b.querySelector('.n'); if (sp && sp.textContent !== String(n)) sp.textContent = n;
+      b.classList.toggle('on', e === envSel); b.setAttribute('aria-pressed', e === envSel ? 'true' : 'false');
     });
     var chip = $('wgcomp');
     if (chip) { chip.hidden = !comp; var cb = chip.querySelector('b'); if (cb) cb.textContent = comp || ''; }
@@ -3355,6 +3427,8 @@ function dashClient() {
   D.addEventListener('click', function (e) {
     var cueB = up(e.target, '[data-cue]'); if (cueB) { cueGo(cueB); return; }
     var t = e.target, x;
+    /* the colour key closes when you click anywhere else */
+    var kd = $('keyd'); if (kd && kd.open && !up(t, '#keyd')) kd.open = false;
     if ((x = t && t.closest ? t.closest('code.copyable') : null)) { e.preventDefault(); copyText(x.textContent, x, x.classList.contains('say')); return; }
     if ((x = up(t, '.docopen'))) { e.preventDefault(); e.stopPropagation(); openDoc(x.getAttribute('data-doc'), x.getAttribute('data-file') || null); return; }
     if ((x = up(t, '#pallist li[data-i]'))) { palRun(+x.getAttribute('data-i')); return; }
@@ -3367,6 +3441,7 @@ function dashClient() {
       return;
     }
     if ((x = up(t, '#wgseg button'))) { mode = x.getAttribute('data-f'); applyFilter(); if (curTask) renderTask(); return; }
+    if ((x = up(t, '#wgenv button'))) { var ev = x.getAttribute('data-e'); envSel = envSel === ev ? null : ev; applyFilter(); cuesSoon(); return; }
     if (up(t, '#wgfold')) { setFold(!folded); return; }
     if ((x = up(t, '#snav a[data-g]'))) { var lg = lastTab[x.getAttribute('data-g')]; if (lg && !x.classList.contains('on')) { e.preventDefault(); location.hash = lg; return; } }
     if ((x = up(t, '#wgcomp button'))) { location.hash = '#/plan'; return; }
@@ -3410,7 +3485,9 @@ function dashClient() {
       return;
     }
     if (e.key === 'Escape') {
-      if (isOpen('docpanel')) closeDoc(); else if (isOpen('taskpanel')) closeTask(); else if (typing && e.target.blur) e.target.blur();
+      var kd = $('keyd');
+      if (kd && kd.open) { kd.open = false; var ks = kd.querySelector('summary'); if (ks) ks.focus(); }
+      else if (isOpen('docpanel')) closeDoc(); else if (isOpen('taskpanel')) closeTask(); else if (typing && e.target.blur) e.target.blur();
       return;
     }
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches && e.target.matches('code.copyable')) { e.preventDefault(); copyText(e.target.textContent, e.target, e.target.classList.contains('say')); return; }
@@ -3619,10 +3696,12 @@ function statusSnapshot() {
   const notes = (w.notes || []).filter(x => !x.consumedBy);
   const att = readAttention();
   const attention = Object.keys(att.sessions).map(sid => Object.assign({ session: sid }, att.sessions[sid]));
+  // v0.34: autopilot stopping at a finished milestone and that milestone waiting for review are one thing to do
+  const apGate = autopilot.stop && autopilot.stop.kind === 'gate' ? (awaitingReview.find(m => String(autopilot.stop.reason || '').includes(` ${m} is complete`)) || null) : null;
   const needsYou = [
     ...questions.map(q => ({ kind: 'question', item: q.id, text: q.question })),
-    ...awaitingReview.map(m => ({ kind: 'milestone-review', milestone: m, text: `milestone ${m} is complete and waits for your review` })),
-    ...(autopilot.stop && !['waiting', 'question'].includes(autopilot.stop.kind) ? [{ kind: 'autopilot', text: autopilot.stop.reason }] : []),
+    ...awaitingReview.map(m => Object.assign({ kind: 'milestone-review', milestone: m, text: `milestone ${m} is complete and waits for your review` }, m === apGate ? { autopilotStopped: true } : {})),
+    ...(autopilot.stop && !['waiting', 'question'].includes(autopilot.stop.kind) && !apGate ? [{ kind: 'autopilot', text: autopilot.stop.reason }] : []),
     ...attention.map(a => ({ kind: 'claude', session: a.session, type: a.type || null, text: a.message || a.title || 'Claude Code is waiting for you', since: a.ts || null })),
     ...hardeningDue(w, cfg).map(r => ({ kind: 'hardening-due', release: r, text: `release ${r} is complete: add its hardening milestone (forge release harden ${r})` })),
     ...Object.keys(w.milestones || {}).filter(m => (w.milestones[m].hardening || {}).release).map(m => w.milestones[m].hardening.release)
@@ -4036,6 +4115,76 @@ function commandIsAnEvent() {
 
 // v0.33: Geist and Geist Mono (SIL OFL 1.1 — plugins/forge/fonts/OFL.txt), Latin subset, embedded so the page looks the
 // same on every machine and still fetches nothing. A missing font file is not an error: the system face is used.
+// v0.34: where each milestone is live. options.environments names the branches a milestone travels through,
+// in order ("staging=staging, demo=demo-663d25ba, production=main"). Forge reads the local view of each
+// branch (the remote-tracking ref when there is one) and never fetches. A milestone is on a branch when
+// the commit it shipped at (never shipped: every closed task's last commit) is in that branch's history,
+// or when its pull request number or its gate-record commit is named in a commit message there. The last
+// two cover squash and rebase merges, where the original commits never arrive. null = Forge cannot tell.
+function dashEnvs(cfg) {
+  const raw = (cfg.options || {}).environments;
+  const list = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map(x => String(x).trim()).filter(Boolean).slice(0, 6);
+  const envs = list.map(x => { const i = x.indexOf('='); return { label: (i > 0 ? x.slice(0, i) : x).trim(), branch: (i > 0 ? x.slice(i + 1) : x).trim() }; })
+    .filter(e => e.label && /^[\w.\/-]+$/.test(e.branch));
+  envs.forEach(e => { const one = e.label[0].toUpperCase(); e.short = envs.filter(x => x.label[0].toUpperCase() === one).length > 1 ? e.label.slice(0, 2) : one; });
+  return envs;
+}
+// Merges only add: once a milestone is on a branch it stays there. So Forge keeps a ledger beside its state
+// (forge/state/live.json) and each redraw only looks at what is new: one local lookup of where the branches
+// point, and, for a branch that moved, the commits that arrived since the last look. The whole history is
+// read once per branch — the first time, or again if the branch was rewritten (its old tip is no longer in
+// it). Nothing here touches the network; delete the file to make Forge look at everything again.
+const LIVE_FILE = path.join(STATE, 'live.json');
+function envReach(w, cfg) {
+  const envs = dashEnvs(cfg); if (!envs.length) return null;
+  const remote = gitCfg(cfg).remote, seq = milestoneSeq(w);
+  const tips = {};
+  git(['for-each-ref', '--format=%(refname) %(objectname)', `refs/remotes/${remote}`, 'refs/heads']).out.split('\n').forEach(l => { const i = l.indexOf(' '); if (i > 0) tips[l.slice(0, i)] = l.slice(i + 1); });
+  let led = { v: 1, envs: {} };
+  try { const j = JSON.parse(fs.readFileSync(LIVE_FILE, 'utf8')); if (j && j.v === 1 && j.envs) led = j; } catch (_) { /* first look */ }
+  // what Forge knows about a milestone that a branch can be checked for
+  const E = {};
+  for (const m of seq) {
+    const ship = ((w.gates || {})[m] || {}).ship || null;
+    const heads = ship && ship.head ? [ship.head] : [...new Set(w.order.filter(id => w.items[id].milestone === m && w.items[id].status === 'DONE')
+      .map(id => w.items[id].commits).filter(c => c && c.head && c.count > 0).map(c => c.head))];
+    const pr = ship && ship.pr ? (String(ship.pr).match(/\/pull\/(\d+)/) || [])[1] || null : null;
+    E[m] = { heads, pr, sig: `${heads.join(',')}|${pr || ''}` };
+  }
+  const isAnc = (a, b) => git(['merge-base', '--is-ancestor', a, b]).code === 0;
+  let dirty = false;
+  for (const e of envs) {
+    e.ref = [`refs/remotes/${remote}/${e.branch}`, `refs/heads/${e.branch}`].find(r => tips[r]) || null; e.found = !!e.ref;
+    if (!e.ref) continue;
+    const tip = tips[e.ref];
+    let L = led.envs[e.branch];
+    if (!L || L.ref !== e.ref || !L.tip || (L.tip !== tip && !isAnc(L.tip, tip))) { L = led.envs[e.branch] = { ref: e.ref, tip: null, on: {}, miss: {} }; dirty = true; }
+    const todo = seq.filter(m => !L.on[m] && (L.tip !== tip || L.miss[m] !== E[m].sig));
+    if (!todo.length) continue;
+    // the commits that arrived since the last look (everything, the first time): their ids and their messages
+    const shas = new Set(); let text = '';
+    if (L.tip !== tip) {
+      git(['log', '--format=%H%x1f%s%n%b%x1e', ...(L.tip ? [`${L.tip}..${tip}`] : ['-n', '20000', tip])], { timeout: 60000 }).out.split('\x1e').forEach(rec => {
+        const i = rec.indexOf('\x1f'); if (i < 0) return; shas.add(rec.slice(0, i).trim()); text += rec.slice(i + 1) + '\n'; });
+    }
+    const first = !L.tip;
+    for (const m of todo) {
+      const ev = E[m], late = !first && L.miss[m] !== ev.sig;   // late: evidence Forge did not have when it last looked at this branch
+      const by = ev.heads.length && ev.heads.every(h => shas.has(h) || (late && isAnc(h, tip))) ? 'commit'
+        : ev.pr && (new RegExp(`#${ev.pr}(?!\\d)`).test(text) || (late && git(['log', '-n', '1', '--format=%H', '-E', `--grep=#${ev.pr}([^0-9]|$)`, tip]).out)) ? 'pull request'
+        : text.includes(`milestone ${m}: gate record`) ? 'gate record' : null;
+      if (by) { L.on[m] = { at: ts(), by }; delete L.miss[m]; } else L.miss[m] = ev.sig;
+    }
+    L.tip = tip; dirty = true;
+  }
+  if (dirty) { try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(LIVE_FILE + '.tmp', JSON.stringify(led, null, 1)); fs.renameSync(LIVE_FILE + '.tmp', LIVE_FILE); } catch (_) { /* a ledger that cannot be written is rebuilt next time */ } }
+  const on = {};
+  for (const m of seq) on[m] = envs.map(e => { const L = e.ref ? led.envs[e.branch] : null; return !L ? null : L.on[m] ? true : (E[m].heads.length || E[m].pr) ? false : null; });
+  let fetched = null; try { fetched = fs.statSync(path.join(PROJECT, '.git', 'FETCH_HEAD')).mtimeMs; } catch (_) { /* never fetched, or not a plain checkout */ }
+  return { envs: envs.map((e, i) => ({ label: e.label, branch: e.branch, short: e.short, found: e.found,
+    latest: [...seq].reverse().find(m => on[m][i] === true) || null, count: seq.filter(m => on[m][i] === true).length })), on, fetched };
+}
+
 let DASH_FONTS;
 function dashFonts() {
   if (DASH_FONTS !== undefined) return DASH_FONTS;
@@ -4069,6 +4218,12 @@ function generateDashboard() {
 
   // v0.33: the snapshot the cockpit reads is taken first — task rows carry the step it puts them at
   const CP = (() => { try { return cockpitPages(statusSnapshot()); } catch (_) { return cockpitPages(null); } })();
+  const ENVR = envReach(w, cfg);
+  // one bar cut by state, the same five everywhere: closed, being built, waiting on the owner, failed, not started
+  const stOf = t => isQuestionBlock(t) ? 'you' : t.status === 'IN_PROGRESS' ? 'run' : ['DONE', 'CANCELLED'].includes(t.status) ? 'ok' : failedAttempts(t) > 0 ? 'bad' : 'off';
+  const stCount = list => { const c = { ok: 0, run: 0, you: 0, bad: 0, off: 0 }; list.forEach(t => c[stOf(t)]++); return c; };
+  const stWords = c => `${c.ok} closed, ${c.run} running, ${c.you} waiting on you, ${c.bad} failed, ${c.off} to do`;
+  const sbar = (c, label) => `<span class="sbar" role="img" aria-label="${esc(label)}">${['ok', 'run', 'you', 'bad', 'off'].filter(k => c[k]).map(k => `<i class="${k}" style="flex:${c[k]}"></i>`).join('')}</span>`;
   const chip = (label, color) =>
     `<span class="pill" data-t="${color}">${esc(label)}</span>`;
   // v0.13.1: components loaded early — milestone sections show which components they touch
@@ -4103,6 +4258,8 @@ function generateDashboard() {
 
   // spec files
   let specRows = '';
+  // when each approved milestone was approved: a spec file untouched while three or more were approved is stale
+  const SPEC_APPR = Object.values(w.gates || {}).filter(g => g && g.approved && g.ts).map(g => Date.parse(g.ts)).filter(Number.isFinite);
   if (cfg.specDir && fs.existsSync(path.join(PROJECT, cfg.specDir))) {
     try {
       specRows = fs.readdirSync(path.join(PROJECT, cfg.specDir)).filter(f => !f.startsWith('.')).map(f => {
@@ -4113,7 +4270,10 @@ function generateDashboard() {
         const name = readable
           ? `<a href="#" class="docopen" data-doc="${esc(key)}"><code>${esc(f)}</code></a>`
           : `<code>${esc(f)}</code>`;
-        return `<tr><td>${name}</td><td class="mut">${st.isDirectory() ? 'dir' : (st.size + ' B')}</td><td class="mut">${new Date(st.mtimeMs).toISOString().slice(0, 16).replace('T', ' ')}</td></tr>`;
+        const apprSince = st.isDirectory() ? 0 : SPEC_APPR.filter(x => x > st.mtimeMs).length;
+        const specPill = st.isDirectory() ? '' : !st.size ? '<span class="pill bad" title="the file has nothing in it">empty</span>'
+          : apprSince >= 3 ? `<span class="pill you" title="not changed while ${apprSince} milestones were approved: check it still says what the product does">stale</span>` : '<span class="pill ok">present</span>';
+        return `<tr><td>${name}</td><td>${specPill}</td><td class="mut">${st.isDirectory() ? 'dir' : (st.size + ' B')}</td><td class="mut">${new Date(st.mtimeMs).toISOString().slice(0, 16).replace('T', ' ')}${apprSince >= 3 ? ` · ${apprSince} milestones approved since` : ''}</td></tr>`;
       }).join('');
     } catch (_) { /* ignore */ }
   }
@@ -4144,9 +4304,6 @@ function generateDashboard() {
   const milestoneBlocks = byMilestoneOrdered.map(([m, items]) => relHeader(m) + (() => {
     const gate = (w.gates || {})[m];
     const allClosed = items.every(x => ['DONE', 'CANCELLED'].includes(x.t.status));
-    const gateChip = m === '(no milestone)' ? '' :
-      gate && gate.approved ? chip('approved', 'ok') :
-      allClosed ? chip('waiting for your review', 'you') : '';
     // v0.13: collapsible — the milestone that needs attention opens, closed ones fold away
     const openAttr = (m === actM || m === '(no milestone)' || (allClosed && !(gate && gate.approved))) ? ' open' : '';
     const done = items.filter(x => x.t.status === 'DONE').length;
@@ -4225,7 +4382,7 @@ function generateDashboard() {
       const subline = t.status === 'BLOCKED' ? `<span class="sub">${esc(t.blockReason || '')}</span>`
         : t.status === 'CANCELLED' ? `<span class="sub">cancelled — ${esc(t.cancelReason || '')}</span>`
         : noScope ? `<span class="warnv">no file scope — start will refuse (task update --allowed)</span>` : '';
-      return `<details class="icd" id="it-${esc(t.id)}" data-id="${esc(t.id)}" data-comp="${esc(t.component || '')}" data-arch="${esc(archOfTag(C, t.component) || '')}" data-s="${stat}" data-act="${m === actM || m === '(no milestone)' ? '1' : '0'}" data-q="${isQuestionBlock(t) ? '1' : '0'}" data-stage="${esc(CP.stages[t.id] || '')}"><summary class="irow">
+      return `<details class="icd" id="it-${esc(t.id)}" data-id="${esc(t.id)}" data-comp="${esc(t.component || '')}" data-arch="${esc(archOfTag(C, t.component) || '')}" data-s="${stat}" data-act="${m === actM || m === '(no milestone)' ? '1' : '0'}" data-q="${isQuestionBlock(t) ? '1' : '0'}" data-f="${failedAttempts(t) > 0 && !['DONE', 'CANCELLED', 'IN_PROGRESS'].includes(t.status) ? '1' : '0'}" data-stage="${esc(CP.stages[t.id] || '')}"><summary class="irow">
         <span class="stripe"></span>
         <span class="iid">${VL.item[t.id] ? `<b class="vlab" title="version label — ${t.label ? 'frozen when work started' : 'provisional: renumbers if the plan is reordered'}">${esc(VL.item[t.id])}${t.label ? '' : '<i>·</i>'}</b>` : ''}${esc(t.id || '')}</span>
         <span class="itt">${stat === 'IN_PROGRESS' ? '<span class="dot-open"></span>' : ''}<span class="tt">${esc(t.title)}</span>${t.component ? compChip(t.component) : ''}${t.origin && t.origin !== 'plan' ? `<span class="cchip origin-${esc(t.origin)}" title="${esc(t.origin)}${t.parent ? ` of ${esc(t.parent)}` : ''}">${esc(t.origin)}${t.parent ? ` ↳ ${esc(t.parent)}` : ''}</span>` : ''}${designStrip ? '<span class="cchip">🎨 mock</span>' : ''}${hasBrief ? `<button type="button" class="cchip docopen" data-doc="${esc(briefKey)}" title="Read the brief">📄 brief</button>` : ''}${subline}</span>
@@ -4244,7 +4401,20 @@ function generateDashboard() {
     const gateState = m === '(no milestone)' ? 'none' : (gate && gate.approved ? 'approved' : allClosed ? 'awaiting' : 'pending');
     const mName = milestoneName(w, m);
     const mc = (gate || {}).commits;
-    return `<details class="sec sub"${openAttr} data-gate="${gateState}" data-m="${esc(m)}"><summary>${VL.milestone[m] ? `<span class="vtag">${esc(VL.milestone[m])}</span>` : ''}${esc(m)}${mName ? ` <b>${esc(mName)}</b>` : (m === '(no milestone)' ? '' : ' <span class="mut">(unnamed)</span>')} <span class="mprog"><span class="pbar"><i style="width:${items.length ? Math.round(100 * done / items.length) : 0}%"></i></span><span class="mut num">${done}/${items.length} done</span></span>${gateChip ? ` ${gateChip}` : ''}${items.some(x => x.t.origin && x.t.origin !== 'plan') ? ` <span class="mut grow" title="tasks added after the plan was cut — Insights shows where they came from">+${items.filter(x => x.t.origin && x.t.origin !== 'plan').length} added</span>` : ''}${mc ? ` <span class="mut" title="git log ${esc(mc.base)}..${esc(mc.head)}">· ${esc(mc.base.slice(0, 7))}..${esc(mc.head.slice(0, 7))} (${mc.count})</span>` : ''}${(gate || {}).ship ? ` <a class="mut" href="${esc(gate.ship.pr)}">· PR</a>` : ''}<span class="mcount"></span></summary>
+    const mAdded = items.filter(x => x.t.origin && x.t.origin !== 'plan').length;
+    const mOpen = items.filter(x => !['DONE', 'CANCELLED'].includes(x.t.status)).length;
+    const mStat = m === '(no milestone)' ? '' : gateState === 'approved' ? `<span class="pill ok">approved</span>${mOpen ? `<span class="mopen" title="approved with ${mOpen} task${mOpen > 1 ? 's' : ''} still open">${mOpen} open</span>` : ''}`
+      : gateState === 'awaiting' ? '<span class="pill you">your review</span>'
+      : (m === actM || done > 0 || items.some(x => x.t.status === 'IN_PROGRESS')) ? '<span class="pill run">building</span>' : '<span class="pill off">not started</span>';
+    const mOn = ENVR && m !== '(no milestone)' ? (ENVR.on[m] || []) : null;
+    const mEnv = mOn ? `<span class="menv" role="img" aria-label="${esc(ENVR.envs.map((e, i) => `${e.label}: ${mOn[i] === true ? 'yes' : mOn[i] === false ? 'no' : 'unknown'}`).join(', '))}">${ENVR.envs.map((e, i) =>
+      `<i${mOn[i] === true ? ' class="on"' : mOn[i] === false ? '' : ' class="unk"'} title="${esc(e.label)} (${esc(e.branch)}): ${mOn[i] === true ? 'this milestone is on it' : mOn[i] === false ? 'not on it yet' : e.found ? 'Forge has no commit recorded for this milestone' : 'this branch is not in your checkout'}">${esc(e.short)}</i>`).join('')}</span>` : '';
+    const prN = (gate || {}).ship && gate.ship.pr ? (String(gate.ship.pr).match(/\/pull\/(\d+)/) || [])[1] : null;
+    // a pull request counts as merged once its milestone is on a branch Forge tracks; open or closed is not knowable locally
+    const prLive = mOn ? ENVR.envs.filter((e, i) => mOn[i] === true).map(e => e.label) : [];
+    // the bar is cut by state while something is running, waiting on the owner or failed; otherwise it is one bar
+    const mSt = stCount(items.map(x => x.t)), mSplit = mSt.run + mSt.you + mSt.bad > 0;
+    return `<details class="sec sub"${openAttr}${mOn ? ` data-on="${mOn.map((x, i) => x === true ? i : -1).filter(i => i >= 0).join(' ')}"` : ''} data-gate="${gateState}" data-m="${esc(m)}"><summary>${VL.milestone[m] ? `<span class="vtag">${esc(VL.milestone[m])}</span>` : ''}<span class="mname"><code>${esc(m)}</code>${mName ? ` <b>${esc(mName)}</b>` : (m === '(no milestone)' ? '' : ' <span class="mut">(unnamed)</span>')}</span><span class="mstat">${mStat}</span>${mEnv} <span class="mprog">${mSplit ? sbar(mSt, stWords(mSt)) : `<span class="pbar"><i style="width:${items.length ? Math.round(100 * done / items.length) : 0}%"></i></span>`}<span class="mut num">${done}/${items.length} done</span></span>${mAdded ? ` <span class="mut grow" title="tasks added after the plan was cut — Insights shows where they came from">+${mAdded} added</span>` : ''}${mc ? ` <span class="mut" title="git log ${esc(mc.base)}..${esc(mc.head)}">· ${esc(mc.base.slice(0, 7))}..${esc(mc.head.slice(0, 7))} (${mc.count})</span>` : ''}${(gate || {}).ship && gate.ship.pr ? ` <a class="mpr${prLive.length ? ' ok' : ''}" href="${esc(gate.ship.pr)}" title="${prLive.length ? `merged: this milestone is on ${esc(prLive.join(', '))}` : ENVR ? 'the pull request this milestone shipped in. Not seen on a tracked branch yet: Forge reads your local checkout and cannot tell open from closed' : 'the pull request this milestone shipped in'}">PR${prN ? ` #${esc(prN)}` : ''}${prLive.length ? '<span class="sr"> merged</span>' : ''}</a>` : ''}<span class="mcount"></span></summary>
       <div class="mgb">${rows}</div></details>`;
   })()).join('');
 
@@ -4621,7 +4791,7 @@ function generateDashboard() {
 
   // v0.15.1: journal entries render as a timeline — the authority of a decision
   // (you vs Forge) is the thing worth seeing first, so it becomes a marker + tag.
-  const logBlock = (entries, empty) => entries.length
+  const logBlock = (entries, empty, disc) => entries.length
     ? entries.map(e => {
         const parts = String(e.title).split(' — ');
         const when = parts.length > 1 ? parts.shift() : '';
@@ -4632,7 +4802,7 @@ function generateDashboard() {
           .filter(l => l.trim() && !/^-\s*Authority:/i.test(l))
           .map(l => l.replace(/^-\s*/, '').replace(/^(Decision|Why|Evidence|Impact|Affects):\s*/i, (x) => x))
           .join(' · ');
-        return `<div class="jitem${human ? ' human' : ''}"><b>${esc(label)}${auth ? `<span class="tag ${human ? 'h' : 'f'}">${human ? 'you' : 'forge'}</span>` : ''}</b>${body ? `<p>${esc(body)}</p>` : ''}<span class="ts">${esc(when.slice(0, 16).replace('T', ' '))}</span></div>`;
+        return `<div class="jitem${human ? ' human' : ''}${disc ? ' disc' : ''}"><b>${esc(label)}${auth ? `<span class="tag ${human ? 'h' : 'f'}">${human ? 'you' : 'forge'}</span>` : ''}${disc ? '<span class="tag d">discovery</span>' : ''}</b>${body ? `<p>${esc(body)}</p>` : ''}<span class="ts">${esc(when.slice(0, 16).replace('T', ' '))}</span></div>`;
       }).join('')
     : `<p class="mut">${empty}</p>`;
 
@@ -4668,13 +4838,13 @@ function generateDashboard() {
       const addedWk = w.order.map(id => w.items[id]).filter(t => t.status !== 'CANCELLED' && Date.parse(t.created) >= wk).length;
       const openNow = w.order.map(id => w.items[id]).filter(t => ['TODO', 'IN_PROGRESS', 'BLOCKED'].includes(t.status)).length;
       outcomesBlock = `<div class="pacestrip">
-        <div><div class="pk">FIRST-PASS</div><div class="pv">${Math.round(100 * fp / dn.length)}% <small>${fp}/${dn.length} · no failed attempt, no mid-flight correction${corrected ? ` · ${corrected} corrected` : ''}</small></div></div>
+        <div><div class="pk">FIRST-PASS</div><div class="pv ${fp / dn.length >= 0.8 ? 'good' : fp / dn.length >= 0.6 ? 'watch' : 'low'}">${Math.round(100 * fp / dn.length)}% <small>${fp}/${dn.length} · no failed attempt, no mid-flight correction${corrected ? ` · ${corrected} corrected` : ''}</small></div></div>
         <div class="pdiv"></div>
         <div><div class="pk">BY REVIEW TIER</div><div class="pv" style="font-size:14px">${tierTxt}</div></div>
         <div class="pdiv"></div>
-        <div><div class="pk">CLEAN RUN</div><div class="pv">${Math.round(100 * cr / dn.length)}% <small>one start, nothing failed</small></div></div>
+        <div><div class="pk">CLEAN RUN</div><div class="pv ${cr / dn.length >= 0.8 ? 'good' : cr / dn.length >= 0.6 ? 'watch' : 'low'}">${Math.round(100 * cr / dn.length)}% <small>one start, nothing failed</small></div></div>
         <div class="pdiv"></div>
-        <div><div class="pk">REWORK ABSORBED</div><div class="pv">${tf} <small>failed attempt(s) · ${tf - rf} worker · ${rf} review</small></div></div>
+        <div><div class="pk">REWORK ABSORBED</div><div class="pv ${tf / dn.length <= 0.2 ? 'good' : tf / dn.length <= 0.4 ? 'watch' : 'low'}" title="failed attempts per closed task: up to 0.2 is good, up to 0.4 is worth a look">${tf} <small>failed attempt(s) · ${tf - rf} worker · ${rf} review</small></div></div>
         <div class="pdiv"></div>
         <div><div class="pk">LAST 7 DAYS</div><div class="pv">${doneWk} done <small>· ${addedWk} added · ${openNow} open now</small></div></div>
         ${pace.itemSpans && pace.itemSpans.length ? `<div class="pdiv"></div><div><div class="pk">MEDIAN ITEM</div><div class="pv">${pace.fmtDur(pace.med(pace.itemSpans))} <small>start → done</small></div></div>` : ''}
@@ -4683,7 +4853,10 @@ function generateDashboard() {
     }
   }
   // Home: what is in flight, the milestone on its way out, and how much closed lately
-  let msCard = '', actTile = '', railHead = '', railAll = '';
+  let msCard = '', actTile = '', railHead = '', railAll = '', railMs = '', railBar = '', railEnv = '';
+  const keyRow = (k, name, what) => `<li><i class="dotc${k ? ` ${k}` : ''}"></i><span><b>${name}</b> ${what}</span></li>`;
+  const railKey = `<h2>What the colours mean</h2><ul class="keyl">${keyRow('ok', 'Green', 'done, passed, approved, merged')}${keyRow('run', 'Blue', 'being built or checked right now')}${keyRow('you', 'Amber', 'waits on you, or is worth a look')}${keyRow('bad', 'Red', 'failed')}${keyRow('', 'Grey', 'not started')}</ul>`
+    + (ENVR ? `<h2>Live on</h2><ul class="keyl">${ENVR.envs.map(e => `<li><span class="menv"><i class="on">${esc(e.short)}</i></span><span><b>${esc(e.label)}</b> <code>${esc(e.branch)}</code></span></li>`).join('')}</ul><p>A filled letter: the milestone is on that branch. Outlined: not yet. Dashed: Forge cannot tell. A green pull request: its milestone is on one of them.</p><p>Read from your local checkout. To fetch these branches first: ${copyCmd('forge env refresh')}</p>` : '');
   let nowBlock = '';
   {
     const VLn = computeLabels(w);
@@ -4698,22 +4871,32 @@ function generateDashboard() {
     const rank = id => { const t = w.items[id]; return isQuestionBlock(t) ? 0 : t.status === 'IN_PROGRESS' ? 1 : id === NEXT_ID ? 2 : t.status === 'BLOCKED' ? 3 : t.status === 'DONE' ? 5 : 4; };
     const tileIds = [...inP.filter(id => !msIds.includes(id)), ...msIds].map((id, i) => [rank(id), i, id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
     const tile = id => { const t = w.items[id], lw = liveW.find(x => x.id === id), q = isQuestionBlock(t);
-      const kind = q ? 'you' : t.status === 'IN_PROGRESS' ? 'run' : t.status === 'DONE' ? 'done' : t.status === 'BLOCKED' ? 'wait' : 'idle';
+      const kind = q ? 'you' : t.status === 'IN_PROGRESS' ? 'run' : t.status === 'DONE' ? 'done' : failedAttempts(t) > 0 ? 'bad' : t.status === 'BLOCKED' ? 'wait' : 'idle';
+      const word = { run: 'running', bad: 'failed', wait: 'blocked' }[kind];
       const stg = String(STAGE_NAME[CP.stages[id]] || 'in progress').toLowerCase();
-      const sub = q ? 'waiting on you' : lw ? `${esc(stg)} · <i data-since="${new Date(lw.since).toISOString()}"></i>` : t.status === 'IN_PROGRESS' ? esc(stg) : t.status === 'DONE' ? 'done' : t.status === 'BLOCKED' ? 'blocked on other work' : id === NEXT_ID ? 'up next' : t.status === 'READY' ? 'ready' : 'to do';
-      return `<li class="tile t-${kind}" data-key="${esc(id)}"><a href="#/plan/${encodeURIComponent(id)}"${lw ? ` title="${esc(lw.agent || 'worker')} is on it"` : ''}><span class="mk"></span><span class="tn">${esc(t.title)}</span><span class="ts"><b>${esc(id)}</b>${sub}</span></a></li>`; };
+      const sub = q ? 'waiting on you' : lw ? `${esc(stg)} · <i data-since="${new Date(lw.since).toISOString()}"></i>` : t.status === 'IN_PROGRESS' ? esc(stg) : t.status === 'DONE' ? 'done' : kind === 'bad' ? `${failedAttempts(t)} failed attempt${failedAttempts(t) > 1 ? 's' : ''}` : t.status === 'BLOCKED' ? 'blocked on other work' : id === NEXT_ID ? 'up next' : t.status === 'READY' ? 'ready' : 'to do';
+      return `<li class="tile t-${kind}" data-key="${esc(id)}"><a href="#/plan/${encodeURIComponent(id)}"${lw ? ` title="${esc(lw.agent || 'worker')} is on it"` : ''}><span class="mk"></span><span class="tn">${esc(t.title)}</span><span class="ts"><b>${esc(id)}</b>${sub}</span>${word ? `<span class="tp pill ${kind === 'bad' ? 'bad' : kind === 'run' ? 'run' : 'off'}">${word}</span>` : ''}</a></li>`; };
     const TILE_MAX = 12, tileShow = tileIds.length > TILE_MAX ? tileIds.slice(0, TILE_MAX - 1) : tileIds, tileMore = tileIds.length - tileShow.length;
     nowBlock = !tileIds.length ? '' : `<div class="msec" id="inflight"><h2 class="tl">${actM ? `<a href="#/plan/${encodeURIComponent(actM)}">${esc(milestoneName(w, actM) || actM)}</a>` : 'In flight'} <span class="mut">${actM ? `${esc(actM)} · ` : ''}${liveW.length ? `${liveW.length} worker${liveW.length > 1 ? 's' : ''} running` : 'nothing is being built right now'}</span></h2>
       <ul class="tiles">${tileShow.map(tile).join('')}${tileMore ? `<li class="tile t-more"><a href="#/plan/${encodeURIComponent(actM || '')}"><span class="tn">${tileMore} more</span><span class="ts">in the plan</span></a></li>` : ''}</ul></div>`;
-    const msDoneN = msIds.filter(id => w.items[id].status === 'DONE').length;
-    railHead = actM && msIds.length ? `<div class="railnum"><b class="num">${msDoneN}</b> of ${msIds.length}</div><div class="railsub">closed in <a href="#/plan/${encodeURIComponent(actM)}">${esc(milestoneName(w, actM) || actM)}</a></div>`
+    // the same count the gate uses: closed is done or cancelled, out of every task of the milestone
+    const msAllIds = w.order.filter(id => w.items[id].milestone === actM);
+    const msDoneN = msAllIds.filter(id => ['DONE', 'CANCELLED'].includes(w.items[id].status)).length;
+    const bySt = stCount(msAllIds.map(id => w.items[id]));
+    const brk =[bySt.run && `<span class="c-run">${bySt.run} running</span>`, bySt.you && `<span class="c-you">${bySt.you} wait${bySt.you > 1 ? '' : 's'} on you</span>`, bySt.bad && `<span class="c-bad">${bySt.bad} failed</span>`, bySt.off && `${bySt.off} to do`].filter(Boolean).join(' · ');
+    railMs = msAllIds.length ? `${sbar(bySt, stWords(bySt))}${brk ? `<div class="railbrk">${brk}</div>` : ''}` : '';
+    // the whole project by the same five states, not only closed and running
+    const allSt = stCount(w.order.map(id => w.items[id]));
+    railBar = sbar(allSt, `${total} tasks: ${stWords(allSt)}`);
+    railEnv = !ENVR ? '' : `<div class="railsec" id="live"><h2>Where it is live</h2>${ENVR.envs.map(e => `<div class="envrow" title="${esc(e.branch)}${e.found ? ` · ${e.count} milestone${e.count === 1 ? '' : 's'} on it` : ' · not in your checkout'}"><i class="dotc${e.latest ? ' ok' : ''}"></i><b>${esc(e.label)}</b>${e.latest ? `<a href="#/plan/${encodeURIComponent(e.latest)}">${VLn.milestone[e.latest] ? `<span class="vtag">${esc(VLn.milestone[e.latest])}</span> ` : ''}${esc(e.latest)}</a>` : `<span class="mut">${e.found ? 'nothing yet' : 'branch not found'}</span>`}</div>`).join('')}<div class="mut" title="Forge reads your local checkout and never fetches by itself. forge env refresh fetches these branches.">Latest milestone on each branch${ENVR.fetched ? `, from your last git fetch <time data-since="${new Date(ENVR.fetched).toISOString()}"></time>` : ''}</div></div>`;
+    railHead = actM && msAllIds.length ? `<div class="railnum"><b class="num">${msDoneN}</b> of ${msAllIds.length}</div><div class="railsub">closed in <a href="#/plan/${encodeURIComponent(actM)}">${esc(milestoneName(w, actM) || actM)}</a></div>`
       : total ? `<div class="railnum"><b class="num">${counts.DONE}</b> of ${total}</div><div class="railsub">tasks closed</div>` : '';
     const msAll = milestoneSeq(w);
     railAll = `${counts.DONE} of ${total} tasks closed · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length} milestones approved`;
     msCard = !total ? '' : `<div class="panel" id="milestone"><h3>${actM ? `<a href="#/plan/${encodeURIComponent(actM)}">${esc(milestoneName(w, actM) || actM)}</a>` : 'No active milestone'}${actM ? ` <span class="mut">${esc(actM)}${VLn.milestone[actM] ? ` · ${esc(VLn.milestone[actM])}` : ''}</span>` : ''}</h3>
       ${CP.flow}
       <dl class="msfacts">${forecastLine ? `<div><dt>Forecast</dt><dd>${forecastLine}</dd></div>` : ''}
-        <div><dt>Whole project</dt><dd>${counts.DONE}/${total} tasks · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length || '—'} milestones approved<span class="pbar"><i style="width:${pct}%"></i></span></dd></div>
+        <div><dt>Whole project</dt><dd>${counts.DONE}/${total} tasks · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length || '—'} milestones approved${railBar || `<span class="pbar"><i style="width:${pct}%"></i></span>`}</dd></div>
         <div><dt>Scope</dt><dd>${originKpi}</dd></div></dl></div>`;
     // closed per day, last 14 days — is it moving, and faster or slower than the week before
     const d0 = new Date(); d0.setHours(24, 0, 0, 0);
@@ -4722,7 +4905,7 @@ function generateDashboard() {
     const wkNow = perDay.slice(7).reduce((a, b) => a + b, 0), wkPrev = perDay.slice(0, 7).reduce((a, b) => a + b, 0), dayMax = Math.max(1, ...perDay);
     const dayName = i => new Date(d0.getTime() - (14 - i) * 86400000).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
     actTile = !counts.DONE ? '' : `<div class="panel" id="activity"><h3>Closed <span class="mut">last 14 days</span></h3>
-      <div class="actnum"><b class="num">${wkNow}</b><span>in the last 7 days<br><span class="mut">${wkPrev} the week before</span></span></div>
+      <div class="actnum"><b class="num">${wkNow}</b><span>in the last 7 days<br><span class="mut">${wkPrev} the week before</span></span>${wkNow > wkPrev ? `<span class="pill ok">${wkNow - wkPrev} more than the week before</span>` : wkNow < wkPrev ? `<span class="pill you">${wkPrev - wkNow} fewer than the week before</span>` : ''}</div>
       <div class="bars" role="img" aria-label="Tasks closed per day over the last 14 days: ${perDay.join(', ')}">${perDay.map((n, i) => `<i class="${i === 13 ? 'now' : ''}${n ? '' : ' z'}" style="--h:${n ? Math.max(12, Math.round(100 * n / dayMax)) : 0}%" title="${esc(dayName(i))}: ${n} closed"></i>`).join('')}</div>
       <div class="barsx"><span>${esc(dayName(0))}</span><span>today</span></div></div>`;
   }
@@ -4816,12 +4999,13 @@ ${dashCss()}
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell" id="app">
 <aside class="side" aria-label="Where the project stands"><div class="sidein" id="side">
-  <div class="railtop"><a class="brand" href="#/overview" title="${esc(cfg.project)} — ${esc(cfg.phase)} phase · Forge v${VERSION}"><img src="data:image/png;base64,${LOGO_B64}" alt="FORGE"></a><span class="ver" title="Forge version">v${VERSION}</span></div>
-  <div><div class="proj">${esc(cfg.project)}</div>${railHead}</div>
+  <div class="railtop"><a class="brand" href="#/overview" title="${esc(cfg.project)} — ${esc(cfg.phase)} phase · Forge v${VERSION}"><img src="data:image/png;base64,${LOGO_B64}" alt="FORGE"></a><span class="ver" title="Forge version">v${VERSION}</span><details class="keyd" id="keyd"><summary aria-label="What the colours and marks mean" title="What the colours and marks mean">?</summary><div class="keypop">${railKey}</div></details></div>
+  <div><div class="proj">${esc(cfg.project)}</div>${railHead}${railMs}</div>
   ${CP.count ? `<a class="railneed" href="#/overview"><span class="mk"></span><span><b>${CP.count} thing${CP.count > 1 ? 's wait' : ' waits'} on you</b><span>Open Home to answer</span></span></a>` : ''}
   <div class="phases"><span class="phase ph" data-k="Phase">${esc(cfg.phase)}</span>${autopilotCfg(cfg).on ? (apStop ? `<span class="phase apstop" data-k="Autopilot" title="${esc(apStop.reason)}">Stopped</span>` : `<span class="phase ap" data-k="Autopilot" title="${autopilotMode(cfg) === 'runner' ? 'runner mode · ' : ''}${liveW.length} worker${liveW.length === 1 ? '' : 's'} running · forge autopilot status">On</span>`) : '<span class="phase" data-k="Autopilot">Off</span>'}</div>
-  ${CP.gate ? `<div class="railsec"><h2>Before it ships</h2>${CP.gate}</div>` : ''}
-  ${total ? `<div class="railsec"><h2>Whole project</h2><span class="pbar"><i style="width:${pct}%"></i></span><div class="mut">${railAll}</div></div>` : ''}
+  ${CP.gate ? `<div class="railsec"><h2>Before ${CP.gateFor ? `<code>${esc(CP.gateFor)}</code>` : 'it'} ships</h2>${CP.gate}</div>` : ''}
+  ${railEnv}
+  ${total ? `<div class="railsec"><h2>Whole project</h2>${railBar || `<span class="pbar"><i style="width:${pct}%"></i></span>`}<div class="mut">${railAll}</div></div>` : ''}
   <div class="railfoot">
     <label class="livebox"><input type="checkbox" id="forgeLive" checked><i></i><span id="livetxt">Live</span></label>
     <button type="button" class="iconbtn" id="themebtn" aria-label="Switch between dark and light" title="Dark or light (Shift-click: follow the system)"></button>
@@ -4857,8 +5041,10 @@ ${dashCss()}
   <input class="filter" id="wgfilter" type="search" placeholder="Filter tasks… (id, title, component, status)" aria-label="Filter tasks">
   <div class="seg" id="wgseg" role="group" aria-label="Quick filters"><button class="on" data-f="all">All<span class="n"></span></button><button data-f="needs">Needs me<span class="n"></span></button><button data-f="active">Active<span class="n"></span></button><button data-f="done">Done<span class="n"></span></button></div>
   <span class="compfilter" id="wgcomp" hidden>Showing work for <b></b> <button type="button" aria-label="Clear">✕</button></span>
+  ${ENVR ? `<span class="wbreak"></span><span class="mut" id="wgenvl">Live on</span><div class="seg" id="wgenv" role="group" aria-labelledby="wgenvl">${ENVR.envs.map((e, i) => `<button type="button" data-e="${i}" aria-pressed="false" title="Only the milestones on ${esc(e.label)} (${esc(e.branch)})">${esc(e.label)}<span class="n"></span></button>`).join('')}</div>` : ''}
   <button type="button" class="ghost" id="wgfold" aria-pressed="false">Milestones only</button>
   </div>
+  <div class="mhead" aria-hidden="true"><span>Milestone</span><span>Status</span>${ENVR ? `<span style="width:${ENVR.envs.length * 28 - 4}px">Live on</span>` : '<span></span>'}<span>Added</span><span>PR</span><span>Progress</span></div>
   <p class="noresult" id="wgnone" hidden></p>
   <div id="work">${milestoneBlocks || '<p class="mut">No work items yet.</p>'}</div>
 </section>
@@ -4878,7 +5064,7 @@ ${dashCss()}
 
 <section class="page" data-page="specs" id="specs" hidden>
   <div class="phead"><h2>Specs</h2><span class="mut">what the application must do — the intent the plan is cut from</span></div>
-  ${specRows ? `<div class="tblwrap"><table><thead><tr><th>File <span class="mut">(${esc(cfg.specDir)}/)</span></th><th>Size</th><th>Modified</th></tr></thead><tbody>${specRows}</tbody></table></div>` : `<div class="empty"><h3>No spec files yet</h3><p>${cfg.specDir ? `${esc(cfg.specDir)}/ was not found. ` : ''}The spec is written with you in the first Claude session; its files appear here to read in place.</p></div>`}
+  ${specRows ? `<div class="tblwrap"><table><thead><tr><th>File <span class="mut">(${esc(cfg.specDir)}/)</span></th><th>Status</th><th>Size</th><th>Modified</th></tr></thead><tbody>${specRows}</tbody></table></div>` : `<div class="empty"><h3>No spec files yet</h3><p>${cfg.specDir ? `${esc(cfg.specDir)}/ was not found. ` : ''}The spec is written with you in the first Claude session; its files appear here to read in place.</p></div>`}
 </section>
 
 <section class="page" data-page="screens" id="screens" hidden>
@@ -4896,7 +5082,7 @@ ${dashCss()}
   <div class="phead"><h2>Journal</h2><span class="mut">decisions bind the product · discoveries change the plan — latest first</span></div>
   <div class="jgrid">
   <div class="jcol"><h3>Decisions</h3>${logBlock(decisions, 'None recorded yet.')}</div>
-  <div class="jcol"><h3>Discoveries</h3>${logBlock(discoveries, 'None recorded yet.')}</div>
+  <div class="jcol"><h3>Discoveries</h3>${logBlock(discoveries, 'None recorded yet.', true)}</div>
   </div>
 </section>
 
@@ -5912,7 +6098,7 @@ const FORGE_AUTHORITATIVE = ['forge/config.json', 'forge/state/work.json', 'forg
   'forge/decisions.md', 'forge/discoveries.md', 'forge/briefs/', 'forge/changes/', 'forge/evidence/', 'forge/audits/'];
 const FORGE_GENERATED = ['forge/dashboard.html', 'forge/state/usage.json', 'forge/state/usage-cache.json',
   'forge/state/preflight.json', 'forge/state/session.json', 'forge/state/work.lock', 'forge/state/trace.jsonl.old',
-  'forge/state/upgrade.json', 'forge/state/backups/', 'forge/state/autopilot.json', 'forge/state/verify.lock', 'forge/state/attention.json'];
+  'forge/state/upgrade.json', 'forge/state/backups/', 'forge/state/autopilot.json', 'forge/state/verify.lock', 'forge/state/attention.json', 'forge/state/live.json'];
 function isAuthoritative(rel) { return FORGE_AUTHORITATIVE.some(p => p.endsWith('/') ? rel.startsWith(p) : rel === p); }
 function isForgePath(rel) { return rel === 'forge' || rel.startsWith('forge/'); }
 // Append-only files must start with exactly what HEAD holds. Field incident: a working
@@ -7587,6 +7773,39 @@ const commands = {
       `\n### ${ts()} — ${title}\n- Authority: ${opt('authority') || 'forge'}\n- Decision: ${opt('decision') || ''}\n- Why: ${opt('why') || ''}\n`);
     regenDashboard();
     out('Decision recorded.');
+  },
+
+  // -- env (v0.34): which milestone is on which branch, read from the local repository. `refresh` fetches the
+  // branches named in options.environments first: the one place Forge goes to the network for this, and only
+  // because the owner ran it. The dashboard never fetches.
+  env() {
+    const sub = argv[1] && !argv[1].startsWith('--') ? argv[1] : 'list';
+    if (!['list', 'refresh'].includes(sub)) die('Usage: forge env [--json] | forge env refresh');
+    const cfg = loadConfig();
+    if (!cfg) die('No forge/config.json. Run: forge init');
+    const envs = dashEnvs(cfg);
+    if (!envs.length) die('No branches are named yet. Name the ones a milestone travels through, in order:\n  forge config set options.environments "staging=staging, production=main"');
+    if (sub === 'refresh') {
+      const remote = gitCfg(cfg).remote;
+      if (!hasRemote(cfg)) die(`Refused: no '${remote}' remote — there is nothing to fetch.`);
+      for (const e of envs) {
+        // an explicit refspec, so the local view of the branch moves even in a single-branch clone
+        const r = git(['fetch', remote, `+refs/heads/${e.branch}:refs/remotes/${remote}/${e.branch}`], { timeout: 60000 });
+        out(`${e.label} (${e.branch}): ${r.code === 0 ? 'fetched' : `not fetched — ${String(r.err || 'git fetch failed').split('\n').filter(Boolean).pop()}`}`);
+      }
+    }
+    const w = readJson(WORK_FILE, { schema: 1, items: {}, order: [] });
+    const R = envReach(w, cfg);
+    if (sub === 'refresh') regenNow();
+    if (flag('json')) { out(JSON.stringify(R, null, 2)); return; }
+    const L = (() => { try { return computeLabels(w); } catch (_) { return { milestone: {} }; } })();
+    const age = R.fetched ? (ms => ms < 90000 ? 'just now' : ms < 5400000 ? `${Math.round(ms / 60000)} min ago` : ms < 172800000 ? `${Math.round(ms / 3600000)} h ago` : `${Math.round(ms / 86400000)} days ago`)(Date.now() - R.fetched) : null;
+    out(`Where each milestone is live — from your local repository${age ? `, last fetched ${age}` : ''}:`);
+    const wl = Math.max(...R.envs.map(e => e.label.length)), wb = Math.max(...R.envs.map(e => e.branch.length));
+    for (const e of R.envs) out(`  ${e.label.padEnd(wl)}  ${e.branch.padEnd(wb)}  ${!e.found ? 'not in your checkout' : !e.count ? 'no milestone on it yet' : `${e.count} milestone${e.count === 1 ? '' : 's'} · latest ${L.milestone[e.latest] ? L.milestone[e.latest] + ' ' : ''}${e.latest}`}`);
+    const unknown = milestoneSeq(w).filter(m => (R.on[m] || []).some(x => x === null) && (R.on[m] || []).every(x => x !== true) && w.order.some(id => w.items[id].milestone === m && w.items[id].status === 'DONE')).length;
+    if (unknown) out(`${unknown} milestone${unknown === 1 ? ' with closed tasks has' : 's with closed tasks have'} no commit or pull request recorded, so Forge cannot place ${unknown === 1 ? 'it' : 'them'}.`);
+    if (sub !== 'refresh') out('This is your local view. To fetch these branches first: forge env refresh');
   },
 
   discovery() {
@@ -10100,6 +10319,8 @@ const commands = {
   task next                              the next READY task in plan order (read-only)
   task start [<id>] [--reason ..]        no id = next in plan order; out of order needs --reason
   task move <id> --before|--after <id> [--reason ..]   reorder unstarted tasks (dependency-checked)
+  env [--json] | env refresh             v0.34: which milestones are on each branch of options.environments, from the
+                                         local repository (never fetches); refresh fetches those branches first
   milestone ship <m> [--steps-done] [--auto-merge] [--reason ..]
                                          v0.17: after the gate — commit the gate record, push, open ONE PR
                                          milestone branch → base (merge commit), record it; auto-merge only
