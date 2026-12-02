@@ -329,3 +329,53 @@ test('a finished gate step shows one check: the icon is drawn and the text check
   assert.ok(masks.length > 10, 'the icons are drawn from masks');
   for (const m of masks) assert.match(m, /no-repeat/, `${m} would tile in a box larger than the icon`);
 });
+
+// ---- v0.34.2: what the review on a project of real size found ---------------------------------------------
+test('a cancelled task is on neither side of "done", and "closed" counts it everywhere the page says closed', () => {
+  edit(w => {
+    w.items.A.status = 'DONE'; w.items.A.attempts = [{ outcome: 'started', ts: now() }, { outcome: 'passed', ts: now() }];
+    w.items.B.status = 'CANCELLED'; w.items.B.cancelReason = 'folded into A';
+  });
+  forge(['dashboard']);
+  // the milestone row: 1 done of 1 that is still work, the bar full, the cancelled one named on hover
+  assert.match(head('m1'), /<span class="mprog" title="1 cancelled, not counted"><span class="pbar"><i style="width:100%"><\/i><\/span><span class="mut num">1\/1 done<\/span><\/span>/);
+  assert.match(head('m2'), /<span class="mprog"><span class="pbar"><i style="width:0%"><\/i><\/span><span class="mut num">0\/1 done<\/span><\/span>/);
+  // the rail, the dock and Insights say "closed", so they count it, like the gate and the bars beside them
+  assert.match(rail(), /2 of 3 tasks closed · 0 of 2 milestones approved/);
+  assert.match(html(), /Plan <span class="k">2\/3<\/span><\/a>/);
+  assert.match(page('insights'), /<dt>Whole project<\/dt><dd>2\/3 tasks · /);
+  assert.match(page('insights'), /<div class="num pv" title="1 cancelled, not counted">1\/1<\/div>/);
+});
+
+test('Insights: "the last 7 days" is one window in both places (today and the six days before)', () => {
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const inside = new Date(midnight.getTime() - 6 * 86400000 + 60000).toISOString();  // six days ago, just after midnight: counted
+  const outside = new Date(midnight.getTime() - 6 * 86400000 - 60000).toISOString(); // a minute earlier: within 168 hours, not within the 7 days
+  edit(w => {
+    w.items.A.status = 'DONE'; w.items.A.attempts = [{ outcome: 'started', ts: inside }, { outcome: 'passed', ts: inside }];
+    w.items.B.status = 'DONE'; w.items.B.attempts = [{ outcome: 'started', ts: outside }, { outcome: 'passed', ts: outside }];
+  });
+  forge(['dashboard']);
+  const p = page('insights');
+  assert.match(p, /<div class="actnum"><b class="num">1<\/b><span title="today and the six days before">in the last 7 days<br><span class="mut">1 the week before<\/span>/);
+  assert.match(p, /<div title="today and the six days before"><div class="pk">LAST 7 DAYS<\/div><div class="pv">1 done /);
+});
+
+test('the page keeps your place: a task stays where it was, Plan opens at the work, the dock and the arrows cover nothing', () => {
+  const h = html();
+  // opening a task changes the list's width at once (no slide), and the script puts the row back where it was
+  assert.doesNotMatch(h, /\.stage\{[^}]*transition/);
+  assert.match(h, /function holdPlace\(el, y\)/);
+  assert.match(h, /holdPlace\(el, seen \? y0 : null\);/);
+  assert.match(h, /if \(seen\) holdPlace\(was, y0\);/);
+  // Plan lands on the first milestone that is not approved yet
+  assert.match(h, /if \(curPage === 'plan' && !arg && before !== curPage\) \{ landPlan\(\); return; \}/);
+  assert.match(h, /s === 'awaiting' \|\| s === 'pending'/);
+  // what scrolls behind the dock fades into the ground (painted from the window, like the ground itself) and is not seen below it
+  const bg = h.match(/\.bg\{position:fixed;inset:0;z-index:-1;pointer-events:none;background:([^}]+)\}/)[1];
+  assert.ok(h.includes(`.dockwrap::before{content:"";position:absolute;left:-14px;right:-14px;top:-64px;bottom:calc(-1 * var(--dockb,20px));z-index:-1;pointer-events:none;background:${bg};background-attachment:fixed;`), 'the fade is the ground');
+  assert.match(h, /\.dockwrap\{position:sticky;bottom:var\(--dockb,20px\);z-index:20;margin-top:64px\}/); // room for the fade at the page's end
+  // a box with more below fades at its bottom edge, where its arrow sits
+  assert.match(h, /\.cut-down\{-webkit-mask:linear-gradient\(to bottom,#000 calc\(100% - 84px\),transparent calc\(100% - 14px\)\)/);
+  assert.match(h, /el\.classList\.toggle\('cut-down', room >= 8\)/);
+});

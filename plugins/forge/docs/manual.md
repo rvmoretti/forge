@@ -519,7 +519,10 @@ says *Not updating* and a manual reload still shows the current state.
 building, not started; an approved milestone with tasks still open says how many), where it is live, tasks
 added after planning, its pull request, its progress. Down the page the columns line up. While something in
 a milestone is running, waiting on you or failed, its bar is cut by state (green closed, blue running, amber
-waiting on you, red failed, grey to do); otherwise it is one bar.
+waiting on you, red failed, grey to do); otherwise it is one bar. A cancelled task is on neither side of
+"done" (23 done and 1 cancelled reads 23/23; hover says so), and wherever the page says "closed" it counts
+done and cancelled, as the gate does. Plan opens at the first milestone that is not approved yet, with the
+row before it still in sight; a task you open stays where it was in the list while its panel is open (v0.34.2).
 
 **Where it is live (v0.34).** Name the branches a milestone travels through, in order, as label=branch pairs:
 
@@ -557,13 +560,15 @@ while three or more milestones were approved; judged by the file's modification 
 every file as present). Forge keeps no list of the spec files a project should have, so it cannot say one is
 missing. *Journal*: a discovery has an amber mark. *Insights*: rework absorbed takes a colour by failed
 attempts per closed task (up to 0.2 good, up to 0.4 worth a look, above that red), and the closed-per-day
-tile says how the last 7 days compare with the 7 before. *Home*: when autopilot stops at a finished
+tile says how the last 7 days compare with the 7 before ("the last 7 days" is today and the six days before,
+in every figure on the page). *Home*: when autopilot stops at a finished
 milestone, that and the milestone's review are one card, not two. The whole-project bar in the rail and on
 Insights is cut by the same five states.
 
 **Scroll arrows.** Wherever something is cut off — the rail on a short window, the page under the dock, an
 open task or document — a pair of arrows at its bottom edge says so; a click moves it one screen. They show
-only while there is more that way.
+only while there is more that way. What is cut off fades out at that edge, so the arrows sit on the fade and
+not on text, and nothing shows under or below the dock (v0.34.2).
 
 **Search** (the dock, ⌘K / Ctrl-K, or `/`) finds tasks, milestones, pages, architecture parts, briefs
 and specs, commands (Enter copies one) and settings.

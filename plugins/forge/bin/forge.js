@@ -2250,7 +2250,7 @@ function cockpitPages(snap) {
   const stagesById = {}; for (const t of tasks) stagesById[t.id] = t.stage;
   const per = {}; for (const t of tasks) per[t.stage] = (per[t.stage] || 0) + 1;
   const stages = ['done', 'review', 'verify', 'test', 'implement', 'prepare', 'cto', 'brief', 'blocked', 'todo'].filter(s => per[s]);
-  const flowHead = `${snap.milestone ? `milestone ${esc(snap.milestone.id)} — ${esc(snap.milestone.counts.DONE || 0)}/${esc(snap.milestone.total)} done` : 'no active milestone'}${snap.verify && snap.verify.item ? ` · verify running on ${esc(snap.verify.item)}` : ''}`;
+  const flowHead = `${snap.milestone ? `milestone ${esc(snap.milestone.id)} — ${esc(snap.milestone.counts.DONE || 0)}/${esc(snap.milestone.total - (snap.milestone.counts.CANCELLED || 0))} done` : 'no active milestone'}${snap.verify && snap.verify.item ? ` · verify running on ${esc(snap.verify.item)}` : ''}`;
   // one ring, cut by step: how much is done, how much is moving, how much has not started, what is stuck
   const RC = 2 * Math.PI * 52, gap = stages.length > 1 ? 3 : 0;
   let off = 0;
@@ -2264,7 +2264,7 @@ function cockpitPages(snap) {
   const scope = ms.length ? `<div class="panel" id="scope">
   <div class="prows">${ms.map(m => { const added = ORIGINS.filter(o => o !== 'plan' && m.origins[o]); return `<a class="prow${snap.milestone && snap.milestone.id === m.id ? ' cur' : ''}" href="#/plan/${encodeURIComponent(m.id)}" data-key="m:${esc(m.id)}"><div class="plab"><b>${m.approved ? '✓ ' : ''}${esc(m.id)}</b>${m.release ? ` <span class="mut">${esc(m.release)}</span>` : ''}${m.hardening ? ' <span class="pill" data-t="hard">hardening</span>' : ''}<div class="mut">${esc(m.name || '')}</div></div>
     <div class="pstack"><div class="pbar">${ORIGINS.filter(o => m.origins[o]).map(o => `<i class="o-${o}" title="${esc(o)} ${esc(m.origins[o])}" style="flex:${m.origins[o]}"></i>`).join('')}</div><span class="mut">${esc(m.origins.plan || 0)} planned${added.length ? ` · <b class="grew">+${added.reduce((n, o) => n + m.origins[o], 0)}</b> ${added.map(o => `${esc(o)} ${esc(m.origins[o])}`).join(', ')}` : ''}</span></div>
-    <div class="num pv">${esc(m.counts.DONE || 0)}/${esc(m.total)}</div></a>`; }).join('\n')}</div>
+    <div class="num pv"${m.counts.CANCELLED ? ` title="${esc(m.counts.CANCELLED)} cancelled, not counted"` : ''}>${esc(m.counts.DONE || 0)}/${esc(m.total - (m.counts.CANCELLED || 0))}</div></a>`; }).join('\n')}</div>
   </div>` : '';
   // Home: the last things that happened, newest first
   const ev = (snap.recent || []).slice().reverse().slice(0, 7);
@@ -2403,8 +2403,12 @@ main:focus{outline:0}
 .iconbtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--well);cursor:pointer;display:grid;place-items:center;color:var(--ink);flex:none}
 .iconbtn:hover{background:var(--hover2)}
 .iconbtn::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--ic-theme) center/contain no-repeat;mask:var(--ic-theme) center/contain no-repeat}
-.stage{flex:1;min-width:0;display:flex;flex-direction:column;min-height:calc(100vh - 56px);transition:padding .28s var(--ease)}
-.dockwrap{position:sticky;bottom:20px;z-index:20;margin-top:24px}
+.stage{flex:1;min-width:0;display:flex;flex-direction:column;min-height:calc(100vh - 56px)}
+/* the page ends at the dock: what scrolls behind it fades into the ground over the last stretch above it and is not
+   seen under or below it. The fade is the ground itself, painted from the window like .bg, so there is no seam. */
+.dockwrap{position:sticky;bottom:var(--dockb,20px);z-index:20;margin-top:64px}
+.dockwrap::before{content:"";position:absolute;left:-14px;right:-14px;top:-64px;bottom:calc(-1 * var(--dockb,20px));z-index:-1;pointer-events:none;background:radial-gradient(900px 620px at 8% 0,var(--glow-a),transparent 70%),radial-gradient(820px 700px at 96% 220px,var(--glow-b),transparent 70%),radial-gradient(1000px 640px at 55% 100%,var(--glow-c),transparent 70%),var(--bg);background-attachment:fixed;-webkit-mask:linear-gradient(to bottom,transparent,#000 50px) no-repeat;mask:linear-gradient(to bottom,transparent,#000 50px) no-repeat}
+.cut-down{-webkit-mask:linear-gradient(to bottom,#000 calc(100% - 84px),transparent calc(100% - 14px));mask:linear-gradient(to bottom,#000 calc(100% - 84px),transparent calc(100% - 14px))}
 #snav{display:flex;gap:4px;padding:6px;border-radius:22px;background:var(--sheet)}
 /* where something is cut off, a pair of arrows at its bottom edge says so and moves it a screen at a time */
 .cues{position:absolute;left:0;right:0;bottom:12px;z-index:3;display:flex;justify-content:center;gap:8px;pointer-events:none}
@@ -2704,7 +2708,7 @@ details.icd.flash>summary,details.sec.sub.flash>summary,.flash{animation:flash 1
 .docbtn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;font-size:14px;color:var(--ink);background:var(--well);border:0;border-radius:22px;padding:0 14px;cursor:pointer;text-decoration:none;white-space:nowrap}
 .docbtn:hover{background:var(--hover2)}
 .docbtn:disabled{opacity:.35;cursor:default}
-.docbody{flex:1;overflow-y:auto;padding:8px 24px 56px;font-size:15px;line-height:1.6;color:var(--ink2)}
+.docbody{flex:1;overflow-y:auto;padding:8px 24px 76px;font-size:15px;line-height:1.6;color:var(--ink2)}
 .docbody h1{font-size:22px;margin:0 0 12px;color:var(--ink)}
 .docbody h2{font-size:19px;font-weight:500;margin:26px 0 8px;color:var(--ink)}
 .docbody h3{font-size:16px;margin:20px 0 6px;color:var(--ink)}
@@ -2913,7 +2917,7 @@ table.cmdt td:first-child{width:44%}
   details.sec.sub>summary{grid-template-columns:16px minmax(0,1fr) auto;row-gap:6px} .mhead,details.sec.sub>summary>.vtag,.menv,.grow,.mpr{display:none} .mname{grid-column:2} .mstat{grid-column:2;grid-row:2!important} .mprog{grid-column:3} .mprog .pbar,.mprog .sbar{width:56px}
   table.cfgt tr{grid-template-columns:minmax(0,1fr);grid-template-areas:"key" "what" "why" "now" "def" "chg" "risk"}
   .docpanel{top:0;right:0;bottom:0;width:100vw!important;border-radius:0}
-  .dockwrap{bottom:12px}
+  .dockwrap{--dockb:12px}
 }
 @media (max-width:640px){
   #snav{gap:0} #snav>*{font-size:13px;padding:0 2px;gap:4px} #snav .k:not(.warnk),.searchbtn span{display:none} .searchbtn{flex:0 0 44px!important}
@@ -3180,21 +3184,30 @@ function dashClient() {
     return true;
   }
   function visibleRows() { return all('#work details.icd').filter(function (r) { return r.style.display !== 'none' && r.parentElement && r.parentElement.parentElement && r.parentElement.parentElement.style.display !== 'none'; }); }
+  /* The panel takes room from the list, so titles wrap again and every row below moves. A row that was on screen
+     stays exactly where it was; one that was not is brought to the middle. */
+  function holdPlace(el, y) {
+    var r = el.getBoundingClientRect();
+    if (y === null) { if (r.top < 80 || r.bottom > W.innerHeight - 140) el.scrollIntoView({ block: 'center', behavior: 'instant' }); return; }
+    if (Math.abs(r.top - y) > 1) W.scrollBy({ top: r.top - y, behavior: 'instant' });
+  }
   function openTask(id) {
     var el = taskEl(id); if (!el) return false;
     if (!isOpen('taskpanel')) taskFocus = D.activeElement;
     var fresh = curTask !== id; curTask = id;
+    var g = up(el, 'details.sec.sub'), wasShut = g && !g.open; if (wasShut) g.open = true;
+    var y0 = el.getBoundingClientRect().top, seen = !wasShut && y0 >= 60 && y0 <= W.innerHeight - 140;
     renderTask();
     if (fresh) $('taskbody').scrollTop = 0;
-    var g = up(el, 'details.sec.sub'); if (g && !g.open) g.open = true;
     setPanel('taskpanel', 'taskscrim', true);
-    var r = el.getBoundingClientRect();
-    if (r.top < 80 || r.bottom > W.innerHeight - 20) el.scrollIntoView({ block: 'center' });
+    holdPlace(el, seen ? y0 : null);
     return true;
   }
   function closeTask(keepHash) {
     if (!curTask && !isOpen('taskpanel')) return;
+    var was = curTask ? taskEl(curTask) : null, y0 = was ? was.getBoundingClientRect().top : 0, seen = was && !up(was, 'section[hidden]') && y0 >= 0 && y0 <= W.innerHeight;
     setPanel('taskpanel', 'taskscrim', false); curTask = null;
+    if (seen) holdPlace(was, y0);
     all('details.icd.cur').forEach(function (r) { r.classList.remove('cur'); });
     if (!keepHash && /^#\/plan\/./.test(location.hash) && location.hash.indexOf('#/plan/c:') !== 0) history.replaceState(null, '', '#/plan');
     if (taskFocus && taskFocus.focus && D.contains(taskFocus)) taskFocus.focus();
@@ -3247,8 +3260,22 @@ function dashClient() {
     } else closeTask(true);
     if (curPage === 'architecture' && W.forgeArch) { W.forgeArch.draw(); if (arg) W.forgeArch.select(arg); }
     if (wanted === 'needs') { focusEl($('needs')); return; }
+    if (curPage === 'plan' && !arg && before !== curPage) { landPlan(); return; }
     if (curPage === 'insights' && (arg || wanted === 'usage')) { var sec = $('in-' + (arg || 'tokens')); if (sec) { setTimeout(function () { sec.scrollIntoView({ block: 'start' }); }, 30); return; } }
     if (before !== curPage) W.scrollTo(0, 0);
+  }
+  /* Plan opens where the work is: at the first milestone that is not approved yet, with the row before it still in
+     sight so it is plain there is more above. A plan that fits, or one that is all approved, opens at the top. */
+  function landPlan() {
+    W.scrollTo({ top: 0, behavior: 'instant' });
+    setTimeout(function () {
+      if (curPage !== 'plan' || curTask) return;
+      var g = all('#work details.sec.sub').filter(function (d) { var s = d.getAttribute('data-gate'); return (s === 'awaiting' || s === 'pending') && d.style.display !== 'none'; })[0];
+      if (!g) return;
+      var y = g.getBoundingClientRect().top;
+      if (y > W.innerHeight * 0.55) W.scrollTo({ top: Math.max(0, Math.round(y + W.pageYOffset - 150)), behavior: 'instant' });
+      cuesSoon();
+    }, 30);
   }
   W.addEventListener('hashchange', route);
 
@@ -3591,6 +3618,8 @@ function dashClient() {
       var top = el.scrollTop, room = el.scrollHeight - el.clientHeight - top;
       box.querySelector('[data-cue="up"]').hidden = top < 8;
       box.querySelector('[data-cue="down"]').hidden = room < 8;
+      /* a box with more below fades out at its bottom edge, so the arrow sits on the fade and not on text */
+      if (box.getAttribute('data-for') !== 'page') el.classList.toggle('cut-down', room >= 8);
     });
   }
   function cueGo(btn) {
@@ -4221,6 +4250,7 @@ function generateDashboard() {
   const CP = (() => { try { return cockpitPages(statusSnapshot()); } catch (_) { return cockpitPages(null); } })();
   const ENVR = envReach(w, cfg);
   // one bar cut by state, the same five everywhere: closed, being built, waiting on the owner, failed, not started
+  const closedAll = () => (counts.DONE || 0) + (counts.CANCELLED || 0);
   const stOf = t => isQuestionBlock(t) ? 'you' : t.status === 'IN_PROGRESS' ? 'run' : ['DONE', 'CANCELLED'].includes(t.status) ? 'ok' : failedAttempts(t) > 0 ? 'bad' : 'off';
   const stCount = list => { const c = { ok: 0, run: 0, you: 0, bad: 0, off: 0 }; list.forEach(t => c[stOf(t)]++); return c; };
   const stWords = c => `${c.ok} closed, ${c.run} running, ${c.you} waiting on you, ${c.bad} failed, ${c.off} to do`;
@@ -4415,7 +4445,9 @@ function generateDashboard() {
     const prLive = mOn ? ENVR.envs.filter((e, i) => mOn[i] === true).map(e => e.label) : [];
     // the bar is cut by state while something is running, waiting on the owner or failed; otherwise it is one bar
     const mSt = stCount(items.map(x => x.t)), mSplit = mSt.run + mSt.you + mSt.bad > 0;
-    return `<details class="sec sub"${openAttr}${mOn ? ` data-on="${mOn.map((x, i) => x === true ? i : -1).filter(i => i >= 0).join(' ')}"` : ''} data-gate="${gateState}" data-m="${esc(m)}"><summary>${VL.milestone[m] ? `<span class="vtag">${esc(VL.milestone[m])}</span>` : ''}<span class="mname"><code>${esc(m)}</code>${mName ? ` <b>${esc(mName)}</b>` : (m === '(no milestone)' ? '' : ' <span class="mut">(unnamed)</span>')}</span><span class="mstat">${mStat}</span>${mEnv} <span class="mprog">${mSplit ? sbar(mSt, stWords(mSt)) : `<span class="pbar"><i style="width:${items.length ? Math.round(100 * done / items.length) : 0}%"></i></span>`}<span class="mut num">${done}/${items.length} done</span></span>${mAdded ? ` <span class="mut grow" title="tasks added after the plan was cut — Insights shows where they came from">+${mAdded} added</span>` : ''}${mc ? ` <span class="mut" title="git log ${esc(mc.base)}..${esc(mc.head)}">· ${esc(mc.base.slice(0, 7))}..${esc(mc.head.slice(0, 7))} (${mc.count})</span>` : ''}${(gate || {}).ship && gate.ship.pr ? ` <a class="mpr${prLive.length ? ' ok' : ''}" href="${esc(gate.ship.pr)}" title="${prLive.length ? `merged: this milestone is on ${esc(prLive.join(', '))}` : ENVR ? 'the pull request this milestone shipped in. Not seen on a tracked branch yet: Forge reads your local checkout and cannot tell open from closed' : 'the pull request this milestone shipped in'}">PR${prN ? ` #${esc(prN)}` : ''}${prLive.length ? '<span class="sr"> merged</span>' : ''}</a>` : ''}<span class="mcount"></span></summary>
+    // v0.34.2: a cancelled task is not work left to do, so it is on neither side of "done": 23 done and 1 cancelled reads 23/23
+    const mCancelled = items.filter(x => x.t.status === 'CANCELLED').length, mLive = items.length - mCancelled;
+    return `<details class="sec sub"${openAttr}${mOn ? ` data-on="${mOn.map((x, i) => x === true ? i : -1).filter(i => i >= 0).join(' ')}"` : ''} data-gate="${gateState}" data-m="${esc(m)}"><summary>${VL.milestone[m] ? `<span class="vtag">${esc(VL.milestone[m])}</span>` : ''}<span class="mname"><code>${esc(m)}</code>${mName ? ` <b>${esc(mName)}</b>` : (m === '(no milestone)' ? '' : ' <span class="mut">(unnamed)</span>')}</span><span class="mstat">${mStat}</span>${mEnv} <span class="mprog"${mCancelled ? ` title="${mCancelled} cancelled, not counted"` : ''}>${mSplit ? sbar(mSt, stWords(mSt)) : `<span class="pbar"><i style="width:${mLive ? Math.round(100 * done / mLive) : 0}%"></i></span>`}<span class="mut num">${done}/${mLive} done</span></span>${mAdded ? ` <span class="mut grow" title="tasks added after the plan was cut — Insights shows where they came from">+${mAdded} added</span>` : ''}${mc ? ` <span class="mut" title="git log ${esc(mc.base)}..${esc(mc.head)}">· ${esc(mc.base.slice(0, 7))}..${esc(mc.head.slice(0, 7))} (${mc.count})</span>` : ''}${(gate || {}).ship && gate.ship.pr ? ` <a class="mpr${prLive.length ? ' ok' : ''}" href="${esc(gate.ship.pr)}" title="${prLive.length ? `merged: this milestone is on ${esc(prLive.join(', '))}` : ENVR ? 'the pull request this milestone shipped in. Not seen on a tracked branch yet: Forge reads your local checkout and cannot tell open from closed' : 'the pull request this milestone shipped in'}">PR${prN ? ` #${esc(prN)}` : ''}${prLive.length ? '<span class="sr"> merged</span>' : ''}</a>` : ''}<span class="mcount"></span></summary>
       <div class="mgb">${rows}</div></details>`;
   })()).join('');
 
@@ -4834,7 +4866,9 @@ function generateDashboard() {
       const tierTxt = Object.keys(tiers).sort((a, b) => (tierOrder.indexOf(a) + 1 || 99) - (tierOrder.indexOf(b) + 1 || 99))
         .map(k => `${k === 'none' ? 'unreviewed' : k === 'unrecorded' ? 'reviewed, model unrecorded' : esc(k)} ${Math.round(100 * tiers[k].fp / tiers[k].n)}% <i>(${tiers[k].n})</i>`).join(' · ');
       // v0.22: net burn-down over the last 7 days — done vs added, so growth is visible beside progress
-      const wk = Date.now() - 7 * 86400000;
+      // v0.34.2: the same window as the closed-per-day chart beside it (today and the six days before), not the last
+      // 168 hours: two "last 7 days" figures on one page must agree
+      const wk = (() => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime() - 7 * 86400000; })();
       const doneWk = dn.filter(t => { const p = [...t.attempts].reverse().find(a => a.outcome === 'passed'); return p && Date.parse(p.ts) >= wk; }).length;
       const addedWk = w.order.map(id => w.items[id]).filter(t => t.status !== 'CANCELLED' && Date.parse(t.created) >= wk).length;
       const openNow = w.order.map(id => w.items[id]).filter(t => ['TODO', 'IN_PROGRESS', 'BLOCKED'].includes(t.status)).length;
@@ -4847,7 +4881,7 @@ function generateDashboard() {
         <div class="pdiv"></div>
         <div><div class="pk">REWORK ABSORBED</div><div class="pv ${tf / dn.length <= 0.2 ? 'good' : tf / dn.length <= 0.4 ? 'watch' : 'low'}" title="failed attempts per closed task: up to 0.2 is good, up to 0.4 is worth a look">${tf} <small>failed attempt(s) · ${tf - rf} worker · ${rf} review</small></div></div>
         <div class="pdiv"></div>
-        <div><div class="pk">LAST 7 DAYS</div><div class="pv">${doneWk} done <small>· ${addedWk} added · ${openNow} open now</small></div></div>
+        <div title="today and the six days before"><div class="pk">LAST 7 DAYS</div><div class="pv">${doneWk} done <small>· ${addedWk} added · ${openNow} open now</small></div></div>
         ${pace.itemSpans && pace.itemSpans.length ? `<div class="pdiv"></div><div><div class="pk">MEDIAN ITEM</div><div class="pv">${pace.fmtDur(pace.med(pace.itemSpans))} <small>start → done</small></div></div>` : ''}
         <details class="pnote"><summary>How to read this</summary>First-pass measures the brief: a worker that needed a retry or a mid-flight fix did not get a complete brief. An unreviewed item passes by construction — compare reviewed with reviewed. Added ≥ done for a week means the milestone is growing faster than it closes. <code>forge stats</code> prints the per-milestone table.</details>
       </div>`;
@@ -4891,13 +4925,13 @@ function generateDashboard() {
     railBar = sbar(allSt, `${total} tasks: ${stWords(allSt)}`);
     railEnv = !ENVR ? '' : `<div class="railsec" id="live"><h2>Where it is live</h2>${ENVR.envs.map(e => `<div class="envrow" title="${esc(e.branch)}${e.found ? ` · ${e.count} milestone${e.count === 1 ? '' : 's'} on it` : ' · not in your checkout'}"><i class="dotc${e.latest ? ' ok' : ''}"></i><b>${esc(e.label)}</b>${e.latest ? `<a href="#/plan/${encodeURIComponent(e.latest)}">${VLn.milestone[e.latest] ? `<span class="vtag">${esc(VLn.milestone[e.latest])}</span> ` : ''}${esc(e.latest)}</a>` : `<span class="mut">${e.found ? 'nothing yet' : 'branch not found'}</span>`}</div>`).join('')}<div class="mut" title="Forge reads your local checkout and never fetches by itself. forge env refresh fetches these branches.">Latest milestone on each branch${ENVR.fetched ? `, from your last git fetch <time data-since="${new Date(ENVR.fetched).toISOString()}"></time>` : ''}</div></div>`;
     railHead = actM && msAllIds.length ? `<div class="railnum"><b class="num">${msDoneN}</b> of ${msAllIds.length}</div><div class="railsub">closed in <a href="#/plan/${encodeURIComponent(actM)}">${esc(milestoneName(w, actM) || actM)}</a></div>`
-      : total ? `<div class="railnum"><b class="num">${counts.DONE}</b> of ${total}</div><div class="railsub">tasks closed</div>` : '';
+      : total ? `<div class="railnum"><b class="num">${closedAll()}</b> of ${total}</div><div class="railsub">tasks closed</div>` : '';
     const msAll = milestoneSeq(w);
-    railAll = `${counts.DONE} of ${total} tasks closed · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length} milestones approved`;
+    railAll = `${closedAll()} of ${total} tasks closed · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length} milestones approved`;
     msCard = !total ? '' : `<div class="panel" id="milestone"><h3>${actM ? `<a href="#/plan/${encodeURIComponent(actM)}">${esc(milestoneName(w, actM) || actM)}</a>` : 'No active milestone'}${actM ? ` <span class="mut">${esc(actM)}${VLn.milestone[actM] ? ` · ${esc(VLn.milestone[actM])}` : ''}</span>` : ''}</h3>
       ${CP.flow}
       <dl class="msfacts">${forecastLine ? `<div><dt>Forecast</dt><dd>${forecastLine}</dd></div>` : ''}
-        <div><dt>Whole project</dt><dd>${counts.DONE}/${total} tasks · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length || '—'} milestones approved${railBar || `<span class="pbar"><i style="width:${pct}%"></i></span>`}</dd></div>
+        <div><dt>Whole project</dt><dd>${closedAll()}/${total} tasks · ${msAll.filter(m => (((w.gates || {})[m]) || {}).approved).length} of ${msAll.length || '—'} milestones approved${railBar || `<span class="pbar"><i style="width:${pct}%"></i></span>`}</dd></div>
         <div><dt>Scope</dt><dd>${originKpi}</dd></div></dl></div>`;
     // closed per day, last 14 days — is it moving, and faster or slower than the week before
     const d0 = new Date(); d0.setHours(24, 0, 0, 0);
@@ -4906,7 +4940,7 @@ function generateDashboard() {
     const wkNow = perDay.slice(7).reduce((a, b) => a + b, 0), wkPrev = perDay.slice(0, 7).reduce((a, b) => a + b, 0), dayMax = Math.max(1, ...perDay);
     const dayName = i => new Date(d0.getTime() - (14 - i) * 86400000).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
     actTile = !counts.DONE ? '' : `<div class="panel" id="activity"><h3>Closed <span class="mut">last 14 days</span></h3>
-      <div class="actnum"><b class="num">${wkNow}</b><span>in the last 7 days<br><span class="mut">${wkPrev} the week before</span></span>${wkNow > wkPrev ? `<span class="pill ok">${wkNow - wkPrev} more than the week before</span>` : wkNow < wkPrev ? `<span class="pill you">${wkPrev - wkNow} fewer than the week before</span>` : ''}</div>
+      <div class="actnum"><b class="num">${wkNow}</b><span title="today and the six days before">in the last 7 days<br><span class="mut">${wkPrev} the week before</span></span>${wkNow > wkPrev ? `<span class="pill ok">${wkNow - wkPrev} more than the week before</span>` : wkNow < wkPrev ? `<span class="pill you">${wkPrev - wkNow} fewer than the week before</span>` : ''}</div>
       <div class="bars" role="img" aria-label="Tasks closed per day over the last 14 days: ${perDay.join(', ')}">${perDay.map((n, i) => `<i class="${i === 13 ? 'now' : ''}${n ? '' : ' z'}" style="--h:${n ? Math.max(12, Math.round(100 * n / dayMax)) : 0}%" title="${esc(dayName(i))}: ${n} closed"></i>`).join('')}</div>
       <div class="barsx"><span>${esc(dayName(0))}</span><span>today</span></div></div>`;
   }
@@ -5115,7 +5149,7 @@ ${dashCss()}
 <div class="dockwrap"><div class="cues" data-for="page"><button type="button" data-cue="up" aria-label="Scroll the page up" hidden></button><button type="button" data-cue="down" aria-label="Scroll the page down" hidden></button></div>
 <nav id="snav" aria-label="Pages">
   <a href="#/overview" data-p="overview" data-g="home">Home${CP.count ? ` <span class="k warnk" title="${CP.count} thing(s) need you">${CP.count}</span>` : ''}</a>
-  <a href="#/plan" data-p="plan" data-g="plan">Plan <span class="k">${counts.DONE}/${total}</span></a>
+  <a href="#/plan" data-p="plan" data-g="plan">Plan <span class="k">${closedAll()}/${total}</span></a>
   <a href="#/insights" data-p="insights" data-g="insights">Insights</a>
   <a href="#/specs" data-g="product">Product</a>
   <a href="#/configuration" data-g="setup">Setup${gpD.length || (standardsAll && standardsMet < standardsAll) ? ' <span class="k warnk" title="something in Setup wants a look">!</span>' : ''}</a>

@@ -1086,7 +1086,10 @@ claude</span>
   <code>forge env</code> prints the same picture in a terminal; <code>forge env refresh</code> fetches the named
   branches first and redraws the dashboard: the only time Forge goes to the network for this, and only when you run it.
   Where something is cut off (the rail on a short window, the page under the dock, an open task or document)
-  a pair of arrows at its bottom edge moves it one screen per click.
+  a pair of arrows at its bottom edge moves it one screen per click; what is cut off fades out at that edge, and
+  nothing shows under or below the dock. Plan opens at the first milestone that is not approved yet, and a task
+  you open stays where it was in the list. A cancelled task is on neither side of "done"; "closed" counts done
+  and cancelled; "the last 7 days" is today and the six days before, everywhere (v0.34.2).
   <b>Search</b> (the dock, ⌘K / Ctrl-K, or <code>/</code>) finds tasks, milestones, pages, commands,
   settings, briefs and specs. One solid surface: what waits on you and the button that answers it; selected
   is raised glass. Five state colours mean the same on every page (v0.34): green done or live, blue being built,
